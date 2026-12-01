@@ -1,0 +1,156 @@
+import { defineComponent, shallowRef, type VNodeChild } from 'vue'
+import { Download, Search } from 'lucide-vue-next'
+import { ElInput, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn } from 'element-plus'
+import { Button } from '@/components/ui/button'
+
+export type Column<T> = {
+  key: string
+  header: string
+  className?: string
+  render?: (row: T) => VNodeChild
+}
+
+export type Filter = { key: string; label: string; options: readonly string[] }
+
+const ALL = '__all__'
+
+export const DataTable = defineComponent({
+  name: "DataTable",
+  inheritAttrs: false,
+  setup(_, { attrs }) {
+    const queryState = shallowRef('')
+    const setQuery = (next: typeof queryState.value | ((previous: typeof queryState.value) => typeof queryState.value)) => {
+      queryState.value = typeof next === "function" ? next(queryState.value) : next
+    }
+    const filterValuesState = shallowRef<Record<string, string>>({})
+    const setFilterValues = (next: typeof filterValuesState.value | ((previous: typeof filterValuesState.value) => typeof filterValuesState.value)) => {
+      filterValuesState.value = typeof next === "function" ? next(filterValuesState.value) : next
+    }
+    const pageState = shallowRef(0)
+    const setPage = (next: typeof pageState.value | ((previous: typeof pageState.value) => typeof pageState.value)) => {
+      pageState.value = typeof next === "function" ? next(pageState.value) : next
+    }
+
+    function render<T extends Record<string, unknown>>({
+  columns,
+  data,
+  rowKey,
+  searchKeys = [],
+  searchPlaceholder = '搜索',
+  filters = [],
+  pageSize = 10,
+  toolbar,
+  exportName,
+}: {
+  columns: Column<T>[]
+  data: T[]
+  rowKey: keyof T
+  searchKeys?: (keyof T)[]
+  searchPlaceholder?: string
+  filters?: Filter[]
+  pageSize?: number
+  toolbar?: VNodeChild
+  exportName?: string
+}) {
+      const query = queryState.value
+      const filterValues = filterValuesState.value
+      const page = pageState.value
+
+      const filtered = (() => {
+        const q = query.trim().toLowerCase()
+        return data.filter((row) => {
+          if (q && !searchKeys.some((k) => String(row[k] ?? '').toLowerCase().includes(q))) return false
+          return Object.entries(filterValues).every(([k, v]) => !v || v === ALL || String(row[k]) === v)
+        })
+      })()
+
+      const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+      const safePage = Math.min(page, pageCount - 1)
+      const rows = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize)
+
+      function exportCsv() {
+        const exportable = columns.filter((c) => c.key !== 'actions')
+        const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+        const csv = [
+          exportable.map((c) => escape(c.header)).join(','),
+          ...filtered.map((r) => exportable.map((c) => escape(r[c.key])).join(',')),
+        ].join('\n')
+        const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${exportName ?? 'export'}.csv`
+        a.click()
+        URL.revokeObjectURL(url)
+      }
+
+      return (
+        <section class="admin-data-table min-w-0 overflow-hidden rounded-xl border bg-card">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b p-4">
+            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              {searchKeys.length > 0 ? (
+                <div class="w-full sm:w-64">
+                  <ElInput
+                    modelValue={query}
+                    aria-label={searchPlaceholder}
+                    placeholder={searchPlaceholder}
+                    clearable
+                    {...{ 'onUpdate:modelValue': (value: string) => { setQuery(value)
+                      setPage(0) } }}
+                    v-slots={{ prefix: () => <Search class="size-4" aria-hidden="true" /> }}
+                  />
+                </div>
+              ) : null}
+              {filters.map(filter => (
+                <div class="w-36 max-w-full" key={filter.key}>
+                  <ElSelect
+                    aria-label={filter.label}
+                    modelValue={filterValues[filter.key] ?? ALL}
+                    {...{ 'onUpdate:modelValue': (value: string) => {
+                      setFilterValues(previous => ({ ...previous, [filter.key]: value }))
+                      setPage(0)
+                    } }}
+                  >
+                    <ElOption value={ALL} label={`${filter.label}：全部`} />
+                    {filter.options.map(option => <ElOption key={option} value={option} label={`${filter.label}：${option}`} />)}
+                  </ElSelect>
+                </div>
+              ))}
+            </div>
+            <div class="flex items-center gap-2">
+              {toolbar}
+              <Button variant="outline" onClick={exportCsv}>
+                <Download aria-hidden="true" /> 导出
+              </Button>
+            </div>
+          </div>
+          <ElTable data={rows} rowKey={(row: T) => String(row[rowKey])} emptyText="暂无符合条件的数据">
+            {columns.map(column => (
+              <ElTableColumn
+                key={column.key}
+                prop={column.key}
+                label={column.header}
+                minWidth={column.key === 'actions' ? 160 : 115}
+                align={column.className?.includes('text-right') ? 'right' : 'left'}
+                v-slots={{ default: ({ row }: { row: T }) =>
+                  column.render ? column.render(row) : String(row[column.key] ?? '') }}
+              />
+            ))}
+          </ElTable>
+          <div class="flex min-h-14 flex-wrap items-center justify-end px-4">
+            <ElPagination
+              small
+              layout="total, prev, pager, next"
+              total={filtered.length}
+              pageSize={pageSize}
+              currentPage={safePage + 1}
+              pagerCount={5}
+              {...{ 'onUpdate:currentPage': (pageNumber: number) => setPage(pageNumber - 1) }}
+            />
+          </div>
+        </section>
+      )
+    }
+    return () => render(attrs as never)
+  },
+})

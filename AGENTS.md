@@ -1,9 +1,6 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# 管理后台
 
-## This is NOT the Next.js you know
+本项目使用 Vue 3、Vue Router、TypeScript TSX 和 Vite。
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+- 运行 `pnpm dev` 启动开发服务器。
+- 运行 `pnpm build` 进行类型检查和生产构建，构建产物输出到 `dist/`。

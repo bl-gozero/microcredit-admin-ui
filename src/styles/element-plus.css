@@ -1,0 +1,54 @@
+:root.light {
+  --primary: #2858b6;
+  --background: #f7f9fc;
+  --el-color-primary: var(--primary);
+  --el-color-primary-light-3: #577bc6;
+  --el-color-primary-light-5: #8ea8d9;
+  --el-color-primary-light-7: #bfcee9;
+  --el-color-primary-light-8: #d6e1f3;
+  --el-color-primary-light-9: #edf3fc;
+  --el-color-primary-dark-2: #20458c;
+  --el-text-color-primary: var(--foreground);
+  --el-text-color-regular: #3f4e63;
+  --el-text-color-secondary: var(--muted-foreground);
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: #e9eef5;
+  --el-border-radius-base: 8px;
+  --el-fill-color-blank: #fff;
+  --el-fill-color-light: #f6f8fc;
+}
+
+.el-button.admin-button {
+  margin-inline-start: 0;
+  font-weight: 500;
+}
+
+.admin-button > span {
+  gap: 0.375rem;
+}
+
+.admin-data-table .el-table {
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-header-text-color: #4e5e75;
+  --el-table-row-hover-bg-color: #f6f9fe;
+}
+
+.admin-data-table .el-table__cell {
+  padding-block: 0.6875rem;
+}
+
+.admin-data-table .el-table .cell {
+  padding-inline: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.metric-panel.el-card {
+  --el-card-border-radius: 12px;
+  --el-card-padding: 1.125rem;
+  min-width: 0;
+}
+
+.metric-panel .el-card__header {
+  padding-block: 0.875rem;
+}
