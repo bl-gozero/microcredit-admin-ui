@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatCard, StatusBadge } from '@/components/admin/shared'
-import { dashboardStats, dashboardTrend, reconAnomalies, transactions } from '@/lib/mock-data'
+import { dashboardStats, financeWeek, reconAnomalies, runRecordAction, transactions } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type T = (typeof transactions)[number]
@@ -35,29 +35,38 @@ const txCols: Column<T>[] = [
   { key: 'voucher', header: '凭证', render: (r) => <span class="font-mono text-xs">{r.voucher}</span> },
 ]
 
+function exportReport(rows:string[][]) {
+  const csv=rows.map(row=>row.map(value=>'"'+value.replaceAll('"','""')+'"').join(',')).join('\r\n')
+  const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}))
+  const link=document.createElement('a')
+  link.href=url
+  link.download='财务周报.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 const Reports = defineComponent({
   name: "Reports",
   inheritAttrs: false,
   setup() {
     return () => {
-      const last = dashboardTrend.slice(-7)
+      const last = financeWeek()
       const disbursed = last.reduce((s, d) => s + d.disbursed, 0)
       const repaid = last.reduce((s, d) => s + d.repaid, 0)
-      const fees = disbursed * 0.2
       const rows = [
         ['放款总额（近7日）', money(disbursed)],
         ['还款总额（近7日）', money(repaid)],
-        ['利息 / 服务费 / 审计费收入', money(fees)],
-        ['罚息及违约金收入', money(repaid * 0.018)],
-        ['退款支出', money(repaid * 0.004)],
-        ['支付渠道手续费', money(disbursed * 0.006)],
+        ['利息 / 服务费 / 审计费收入', '—'],
+        ['罚息及违约金收入', '—'],
+        ['退款支出', '—'],
+        ['支付渠道手续费', '—'],
       ]
       return (
         <div class="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader class="flex-row items-center justify-between">
               <CardTitle class="text-sm">周报 · 收支汇总</CardTitle>
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" onClick={()=>exportReport([...rows,[],['日期','放款','还款'],...last.map(d=>[d.date,money(d.disbursed),money(d.repaid)])])}>
                 导出报表
               </Button>
             </CardHeader>
@@ -92,7 +101,7 @@ const Reports = defineComponent({
                       <td class="py-2 tabular-nums">{d.date}</td>
                       <td class="py-2 text-right tabular-nums">{money(d.disbursed)}</td>
                       <td class="py-2 text-right tabular-nums">{money(d.repaid)}</td>
-                      <td class="py-2 text-right tabular-nums">{d.overdueRate}%</td>
+                      <td class="py-2 text-right tabular-nums">—</td>
                     </tr>
                   ))}
                 </tbody>
@@ -110,9 +119,6 @@ export const FinanceModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const reconState = shallowRef(reconAnomalies)
-    const setRecon = (next: typeof reconState.value | ((previous: typeof reconState.value) => typeof reconState.value)) => {
-      reconState.value = typeof next === "function" ? next(reconState.value) : next
-    }
 
     return () => {
       const recon = reconState.value
@@ -142,7 +148,7 @@ export const FinanceModule = defineComponent({
                 title={`处理对账异常 ${r.id}`}
                 requireReason
                 reasonLabel="处理结果说明"
-                onConfirm={() => setRecon((p) => p.map((x) => (x.id === r.id ? { ...x, status: '已解决' } : x)))}
+                onConfirm={(reason:string) => runRecordAction('reconciliation',r.id,'resolve',reason)}
               />
             ) : (
               <span class="text-xs text-muted-foreground">—</span>

@@ -1,4 +1,5 @@
-import { defineComponent, shallowRef } from 'vue'
+import { defineComponent, ref, shallowRef } from 'vue'
+import { apiData } from '@/lib/admin-auth'
 import { Plus } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -10,7 +11,8 @@ import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
 import { FeeConfig } from '@/components/modules/fee-config'
-import { products } from '@/lib/mock-data'
+import { ProductEditDialog } from '@/components/modules/product-edit-dialog'
+import { products, recordData, refreshAfterWrite, updateRecordStatus } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type P = (typeof products)[number]
@@ -19,6 +21,40 @@ const ProductDialog = defineComponent({
   name: "ProductDialog",
   inheritAttrs: false,
   setup() {
+    const open=ref(false)
+    const form=ref<Record<string,string>>({})
+    const saving=ref(false)
+    const error=ref('')
+    let code=''
+    function setOpen(value:boolean) {
+      if(saving.value)return
+      open.value=value
+      if(!value){form.value={};error.value='';code=''}
+    }
+    async function save(status:'draft'|'pending') {
+      if(saving.value)return
+      const {name='',type='',min='',max='',term='',sort='',repay='',region='',description='',reason=''}=form.value
+      const amount=/^\d+(\.\d{1,2})?$/
+      if(!name.trim()||!reason.trim()||!amount.test(min)||!amount.test(max)||Number(min)<=0||Number(max)<Number(min)||
+        (term.trim()&&!['7','7天'].includes(term.trim()))||(sort&&!/^\d+$/.test(sort))){
+        error.value='请填写产品名称、有效金额和操作原因，期限固定为 7 天'
+        return
+      }
+      saving.value=true
+      error.value=''
+      try {
+        code ||= 'product-'+crypto.randomUUID()
+        await apiData('products','POST',{code,title:name.trim(),status,reason:reason.trim(),data:{
+          ...recordData('products','demo-7d')?.data,currency:'USD',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
+          type:type.trim(),sort:Number(sort),repayment:repay.trim(),region:region.trim(),description:description.trim(),
+        }})
+      } catch(e) {
+        error.value=e instanceof Error?e.message:'产品保存失败'
+        return
+      } finally {saving.value=false}
+      setOpen(false)
+      await refreshAfterWrite('products')
+    }
     return () => {
       const fields = [
         { id: 'name', label: '产品名称', placeholder: '如：7天极速贷' },
@@ -31,7 +67,7 @@ const ProductDialog = defineComponent({
         { id: 'region', label: '适用国家/地区', placeholder: '菲律宾' },
       ]
       return (
-        <Dialog>
+        <Dialog open={open.value} onOpenChange={setOpen}>
           <DialogTrigger render={<Button />}>
             <Plus data-icon="inline-start" /> 新建产品
           </DialogTrigger>
@@ -40,22 +76,26 @@ const ProductDialog = defineComponent({
               <DialogTitle>新建贷款产品</DialogTitle>
               <DialogDescription>保存后为草稿状态，需提交审核后方可上线。费用规则请在「费用规则配置」中设置。</DialogDescription>
             </DialogHeader>
+            {error.value&&<p role="alert" class="text-sm text-destructive">{error.value}</p>}
             <div class="grid gap-3 sm:grid-cols-2">
               {fields.map((f) => (
                 <div key={f.id} class="flex flex-col gap-1.5">
                   <Label for={`p-${f.id}`}>{f.label}</Label>
-                  <Input id={`p-${f.id}`} placeholder={f.placeholder} type={f.type ?? 'text'} />
+                  <Input id={`p-${f.id}`} placeholder={f.placeholder} type={f.type ?? 'text'} value={form.value[f.id]??''}
+                    disabled={saving.value} onValueChange={(value:string)=>{form.value[f.id]=value}} />
                 </div>
               ))}
               <div class="flex flex-col gap-1.5 sm:col-span-2">
                 <Label for="p-desc">产品描述 / 申请条件</Label>
-                <Textarea id="p-desc" placeholder="例如：年满 18 周岁，已完成身份认证，设备在手机型号库内" />
+                <Textarea id="p-desc" value={form.value.description??''} onValueChange={(value:string)=>{form.value.description=value}} />
+                <Label for="product-reason">操作原因</Label>
+                <Textarea id="product-reason" maxlength={500} value={form.value.reason??''} onValueChange={(value:string)=>{form.value.reason=value}} />
               </div>
             </div>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
-              <DialogClose render={<Button variant="secondary" />}>保存草稿</DialogClose>
-              <DialogClose render={<Button />}>提交审核</DialogClose>
+              <Button variant="secondary" disabled={saving.value} onClick={()=>save('draft')}>保存草稿</Button>
+              <Button disabled={saving.value} onClick={()=>save('pending')}>提交审核</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -68,14 +108,13 @@ export const ProductsModule = defineComponent({
   name: "ProductsModule",
   inheritAttrs: false,
   setup() {
-    const rowsState = shallowRef(products)
-    const setRows = (next: typeof rowsState.value | ((previous: typeof rowsState.value) => typeof rowsState.value)) => {
-      rowsState.value = typeof next === "function" ? next(rowsState.value) : next
-    }
+    const selected = shallowRef('')
 
     return () => {
-      const rows = rowsState.value
-      const setStatus = (id: string, status: string) => setRows((p) => p.map((r) => (r.id === id ? { ...r, status } : r)))
+      const rows = products
+      const setStatus = async (id:string,status:string,reason:string) => {
+        await updateRecordStatus('products',id,status==='已上线'?'active':status==='待审核'?'pending':'disabled',reason.trim()||status)
+      }
 
       const columns: Column<P>[] = [
         { key: 'id', header: '产品编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -93,7 +132,7 @@ export const ProductsModule = defineComponent({
           className: 'text-right',
           render: (r) => (
             <div class="flex justify-end gap-3">
-              <Button variant="link" size="sm" class="h-auto p-0">
+              <Button variant="link" size="sm" class="h-auto p-0" onClick={()=>{selected.value=r.id}}>
                 编辑
               </Button>
               {r.status === '已上线' ? (
@@ -104,19 +143,19 @@ export const ProductsModule = defineComponent({
                   requireReason
                   destructive
                   confirmLabel="确认下线"
-                  onConfirm={() => setStatus(r.id, '已下线')}
+                  onConfirm={(reason:string) => setStatus(r.id, '已下线',reason)}
                 />
               ) : r.status === '待审核' ? (
                 <ActionDialog
                   trigger={<Button variant="link" size="sm" class="h-auto p-0">审核上线</Button>}
                   title={`审核并上线「${r.name}」`}
-                  onConfirm={() => setStatus(r.id, '已上线')}
+                  onConfirm={(reason:string) => setStatus(r.id, '已上线',reason)}
                 />
               ) : (
                 <ActionDialog
                   trigger={<Button variant="link" size="sm" class="h-auto p-0">提交审核</Button>}
                   title={`提交审核「${r.name}」`}
-                  onConfirm={() => setStatus(r.id, '待审核')}
+                  onConfirm={(reason:string) => setStatus(r.id, '待审核',reason)}
                 />
               )}
             </div>
@@ -126,6 +165,7 @@ export const ProductsModule = defineComponent({
 
       return (
         <Tabs defaultValue="list">
+          <ProductEditDialog code={selected.value} onClose={()=>{selected.value=''}} />
           <div class="flex flex-wrap items-center justify-between gap-2">
             <TabsList>
               <TabsTrigger value="list">产品列表</TabsTrigger>

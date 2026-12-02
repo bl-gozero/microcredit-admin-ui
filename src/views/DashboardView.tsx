@@ -20,7 +20,7 @@ import {
 import { PageHeader, StatCard } from '@/components/admin/shared'
 import { DashboardCharts } from '@/components/modules/dashboard-charts'
 import { RangeFilter } from '@/components/modules/range-filter'
-import { dashboardStats as s } from '@/lib/mock-data'
+import { dashboardStats as s } from '@/lib/page-data'
 import { compactMoney, num } from '@/lib/format'
 
 const Section = defineComponent({
@@ -55,7 +55,7 @@ const DashboardPage = defineComponent({
               <StatCard label="今日新增" value={num(s.users.today)} icon={UserPlus} tone="success" />
               <StatCard label="本周新增" value={num(s.users.week)} />
               <StatCard label="本月新增" value={num(s.users.month)} />
-              <StatCard label="实名认证人数" value={num(s.users.verifying)} hint="已提交认证" />
+              <StatCard label="已提交认证人数" value={num(s.users.verifying)} />
               <StatCard label="已完成认证" value={num(s.users.verified)} icon={BadgeCheck} tone="success" />
               <StatCard label="账户受限" value={num(s.users.restricted)} icon={UserX} tone="danger" />
             </div>
@@ -88,7 +88,7 @@ const DashboardPage = defineComponent({
             <div class="dashboard-metrics grid grid-cols-2 sm:grid-cols-3">
               <StatCard label="当前逾期笔数" value={num(s.risk.overdueCount)} icon={AlarmClock} tone="danger" />
               <StatCard label="当前逾期金额" value={compactMoney(s.risk.overdueAmount)} tone="danger" />
-              <StatCard label="逾期率" value={`${s.risk.overdueRate}%`} icon={TrendingDown} tone="warning" hint="逾期本金 ÷ 在贷本金" />
+              <StatCard label="逾期率" value={Number.isFinite(s.risk.overdueRate)?`${s.risk.overdueRate}%`:'—'} icon={TrendingDown} tone="warning" hint="逾期本金 ÷ 在贷本金" />
               <StatCard label="审核异常" value={num(s.risk.abnormal)} icon={AlertTriangle} tone="warning" />
               <StatCard label="风险预警" value={num(s.risk.warnings)} icon={ShieldAlert} tone="danger" />
             </div>

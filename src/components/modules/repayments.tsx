@@ -1,11 +1,12 @@
 import { defineComponent, shallowRef } from 'vue'
+import { RecordPreview } from './record-dialogs'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { repayments } from '@/lib/mock-data'
+import { repayments, runLinkedLoanAction } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type R = (typeof repayments)[number]
@@ -15,13 +16,9 @@ export const RepaymentsModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const rowsState = shallowRef(repayments)
-    const setRows = (next: typeof rowsState.value | ((previous: typeof rowsState.value) => typeof rowsState.value)) => {
-      rowsState.value = typeof next === "function" ? next(rowsState.value) : next
-    }
 
     return () => {
       const rows = rowsState.value
-      const setStatus = (id: string, status: string) => setRows((p) => p.map((r) => (r.id === id ? { ...r, status: status as R['status'] } : r)))
 
       const base: Column<R>[] = [
         { key: 'id', header: '还款编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -59,29 +56,19 @@ export const RepaymentsModule = defineComponent({
                   </Button>
                 }
                 title="人工确认入账"
-                description="请核对渠道回单后确认，操作将记录至操作日志。"
+                description="将通过演练流程确认还款，并更新账单和流水。"
                 requireReason
                 reasonLabel="核对说明"
-                onConfirm={() => setStatus(r.id, '已还款')}
+                onConfirm={(reason:string) => runLinkedLoanAction(r.id.startsWith('funded-')?'applications':'repayments', r.id.replace(/^funded-/,''), 'simulate-repay', reason)}
               />
-              <ActionDialog
-                trigger={
-                  <Button variant="link" size="sm" class="h-auto p-0">
-                    发起退款
-                  </Button>
-                }
-                title="发起退款"
-                requireReason
-                destructive
-                onConfirm={() => setStatus(r.id, '已退款')}
-              />
+              <RecordPreview label="发起退款" title="退款不可用" value="当前演练流程没有可用的原路退款接口。" />
             </div>
           ),
         },
       ]
 
       const early = rows.filter((r) => r.early)
-      const anomalies = rows.filter((r) => ['还款失败', '处理中'].includes(r.status))
+      const anomalies = rows.filter((r) => ['还款失败', '处理中','待还款'].includes(r.status))
 
       return (
         <Tabs defaultValue="records">

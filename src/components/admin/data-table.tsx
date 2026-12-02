@@ -41,6 +41,7 @@ export const DataTable = defineComponent({
   pageSize = 10,
   toolbar,
   exportName,
+  exportColumns,
 }: {
   columns: Column<T>[]
   data: T[]
@@ -51,6 +52,7 @@ export const DataTable = defineComponent({
   pageSize?: number
   toolbar?: VNodeChild
   exportName?: string
+  exportColumns?: Column<T>[]
 }) {
       const query = queryState.value
       const filterValues = filterValuesState.value
@@ -69,7 +71,7 @@ export const DataTable = defineComponent({
       const rows = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize)
 
       function exportCsv() {
-        const exportable = columns.filter((c) => c.key !== 'actions')
+        const exportable = (exportColumns ?? columns).filter((c) => c.key !== 'actions')
         const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
         const csv = [
           exportable.map((c) => escape(c.header)).join(','),

@@ -1,18 +1,22 @@
-import { defineComponent } from 'vue'
-import { Plus } from 'lucide-vue-next'
+import { defineComponent, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { TrendChart, type ChartConfig } from '@/components/ui/chart'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
+import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { announcements, channelStats } from '@/lib/mock-data'
+import { AnnouncementCreate, announcementTypes } from '@/components/modules/announcement-create'
+import { announcementBody, announcements, channelStats, publishAnnouncement, reloadResource, runRecordAction } from '@/lib/page-data'
 import { num } from '@/lib/format'
+import { apiData } from '@/lib/admin-auth'
 
 type N = (typeof announcements)[number]
 type CS = (typeof channelStats)[number]
 
-const annCols: Column<N>[] = [
+const announcementColumns = (publish:(code:string,reason:string)=>Promise<void>, refreshing:()=>boolean,
+  canEdit:()=>boolean, edited:()=>void): Column<N>[] => [
   { key: 'id', header: '编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
   { key: 'title', header: '公告标题', render: (r) => <span class="font-medium">{r.title}</span> },
   { key: 'type', header: '类型' },
@@ -25,18 +29,19 @@ const annCols: Column<N>[] = [
     className: 'text-right',
     render: (r) => (
       <div class="flex justify-end gap-3">
-        <Button variant="link" size="sm" class="h-auto p-0">
-          编辑
-        </Button>
+        {canEdit() && ['草稿','待发布'].includes(r.status) &&
+          <AnnouncementCreate notice={r} disabled={refreshing()} onSaved={edited} />}
         {r.status === '已发布' ? (
-          <Button variant="link" size="sm" class="h-auto p-0 text-destructive">
-            撤回
-          </Button>
-        ) : (
-          <Button variant="link" size="sm" class="h-auto p-0">
-            发布
-          </Button>
-        )}
+          canEdit() && <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">撤回</Button>}
+            title={`撤回公告「${r.title}」`} requireReason destructive
+            onConfirm={(reason:string)=>runRecordAction('operations',r.id,'withdraw',reason)} />
+        ) : ['草稿','待发布'].includes(r.status) ? (
+          <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0" disabled={refreshing()}>发布</Button>}
+            title={`发布公告「${r.title}」`} requireReason reasonLabel="发布原因" confirmLabel="确认发布"
+            onConfirm={(reason:string)=>publish(r.id,reason)}>
+            <p class="max-h-44 overflow-auto whitespace-pre-wrap break-words text-sm">{announcementBody(r.id)}</p>
+          </ActionDialog>
+        ) : null}
       </div>
     ),
   },
@@ -61,6 +66,36 @@ export const OperationsModule = defineComponent({
   name: "OperationsModule",
   inheritAttrs: false,
   setup() {
+    const refreshing=ref(false)
+    const refreshFailed=ref(false)
+    const canEdit=ref(false)
+    onMounted(async () => {
+      try {
+        canEdit.value=(await apiData<{canEdit:boolean}>('operations/capabilities')).canEdit
+      } catch(error) {
+        ElMessage.error(error instanceof Error ? error.message : '无法加载公告编辑权限')
+      }
+    })
+    async function refresh() {
+      if(refreshing.value)return
+      refreshing.value=true
+      try {
+        await reloadResource('operations')
+        refreshFailed.value=false
+      } catch {
+        refreshFailed.value=true
+      } finally {
+        refreshing.value=false
+      }
+    }
+    const annCols=announcementColumns(async (code,reason)=>{
+      await publishAnnouncement(code,reason)
+      ElMessage.success('公告已发布')
+      void refresh()
+    },()=>refreshing.value,()=>canEdit.value,()=>{
+      ElMessage.success('公告已保存')
+      void refresh()
+    })
     return () => {
       return (
         <Tabs defaultValue="announcements">
@@ -69,17 +104,22 @@ export const OperationsModule = defineComponent({
               <TabsTrigger value="announcements">公告管理</TabsTrigger>
               <TabsTrigger value="promotion">推广统计</TabsTrigger>
             </TabsList>
-            <Button>
-              <Plus data-icon="inline-start" /> 新建公告
-            </Button>
+            <AnnouncementCreate disabled={refreshing.value} onSaved={()=>{
+              ElMessage.success('草稿已保存')
+              void refresh()
+            }} />
           </div>
+          {refreshFailed.value&&<div role="alert" class="flex items-center gap-2 text-sm">
+            <span>公告操作已完成，列表刷新失败。</span>
+            <Button variant="link" disabled={refreshing.value} onClick={refresh}>重试刷新</Button>
+          </div>}
           <TabsContent value="announcements">
             <DataTable
               columns={annCols}
               data={announcements}
               rowKey="id"
               filters={[
-                { key: 'type', label: '类型', options: ['系统公告', '产品公告', '服务通知', '维护通知', '政策更新通知'] },
+                { key: 'type', label: '类型', options: announcementTypes },
                 { key: 'status', label: '状态', options: ['草稿', '待发布', '已发布'] },
               ]}
             />

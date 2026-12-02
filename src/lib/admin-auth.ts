@@ -30,6 +30,20 @@ async function responseError(response: Response, fallback: string) {
   return new Error(typeof body?.message === 'string' ? body.message : fallback)
 }
 
+export async function apiData<T>(path: string, method = 'GET', payload?: object): Promise<T> {
+  const send = () => fetch('/api/admin/' + path, {
+    method, credentials: 'same-origin',
+    ...(payload === undefined ? {} : {
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    }),
+  })
+  let result = await send()
+  if (result.status === 401 && await checkAdminSession()) result = await send()
+  if (!result.ok) throw await responseError(result, result.status === 404 && path.startsWith('demo')
+    ? '当前环境尚未启用此业务接口' : '后台接口请求失败')
+  return result.status === 204 ? undefined as T : result.json()
+}
+
 export function checkAdminSession() {
   if (!sessionCheck) {
     sessionCheck = (async () => {

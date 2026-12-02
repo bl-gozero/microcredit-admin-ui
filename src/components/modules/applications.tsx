@@ -4,12 +4,10 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { FlowSteps } from '@/components/admin/flow-steps'
 import { InfoGrid, Notice, StatusBadge } from '@/components/admin/shared'
-import { APPLICATION_FLOW, applications, feeConfig } from '@/lib/mock-data'
+import { APPLICATION_FLOW, applications, applicationFees } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type A = (typeof applications)[number]
-
-const upfrontRate = feeConfig.interestRate + feeConfig.serviceFeeRate + feeConfig.auditFeeRate
 
 function stepIndex(status: string) {
   const index = APPLICATION_FLOW.indexOf(status as (typeof APPLICATION_FLOW)[number])
@@ -24,7 +22,7 @@ const DetailSheet = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs }) {
     function render({ row }: { row: A }) {
-      const fees = (row.amount * upfrontRate) / 100
+      const fees = applicationFees(row.id)
       return (
         <Sheet>
           <SheetTrigger render={<Button variant="link" size="sm" class="h-auto p-0" />}>详情</SheetTrigger>
@@ -65,10 +63,10 @@ const DetailSheet = defineComponent({
                 <h3 class="text-sm font-semibold">费用明细（放款时扣除）</h3>
                 <InfoGrid
                   items={[
-                    { label: `利息（${feeConfig.interestRate}%）`, value: money((row.amount * feeConfig.interestRate) / 100) },
-                    { label: `服务费（${feeConfig.serviceFeeRate}%）`, value: money((row.amount * feeConfig.serviceFeeRate) / 100) },
-                    { label: `审计费（${feeConfig.auditFeeRate}%）`, value: money((row.amount * feeConfig.auditFeeRate) / 100) },
-                    { label: '实际到账金额', value: <span class="font-semibold text-primary">{money(row.amount - fees)}</span> },
+                    { label: '利息', value: money(fees.interest) },
+                    { label: '服务费', value: money(fees.service) },
+                    { label: '审计费', value: money(fees.audit) },
+                    { label: '实际到账金额', value: <span class="font-semibold text-primary">{money(fees.net)}</span> },
                     { label: '到期应还本金', value: money(row.amount) },
                   ]}
                 />

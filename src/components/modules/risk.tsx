@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { riskRules, riskWarnings } from '@/lib/mock-data'
+import { confirmChange, riskRules, riskWarnings, runRecordAction, saveRecordData } from '@/lib/page-data'
 
 type Rule = (typeof riskRules)[number]
 type Warning = (typeof riskWarnings)[number]
@@ -15,18 +15,11 @@ export const RiskModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const rulesState = shallowRef(riskRules)
-    const setRules = (next: typeof rulesState.value | ((previous: typeof rulesState.value) => typeof rulesState.value)) => {
-      rulesState.value = typeof next === "function" ? next(rulesState.value) : next
-    }
     const warningsState = shallowRef(riskWarnings)
-    const setWarnings = (next: typeof warningsState.value | ((previous: typeof warningsState.value) => typeof warningsState.value)) => {
-      warningsState.value = typeof next === "function" ? next(warningsState.value) : next
-    }
 
     return () => {
       const rules = rulesState.value
       const warnings = warningsState.value
-      const setWarning = (id: string, status: string) => setWarnings((p) => p.map((w) => (w.id === id ? { ...w, status: status as Warning['status'] } : w)))
 
       const ruleCols: Column<Rule>[] = [
         { key: 'id', header: '规则编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -41,7 +34,7 @@ export const RiskModule = defineComponent({
             <Switch
               checked={r.enabled}
               aria-label={`启用规则 ${r.name}`}
-              onCheckedChange={(v: boolean) => setRules((p) => p.map((x) => (x.id === r.id ? { ...x, enabled: v } : x)))}
+              onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('risk',r.id,{},reason,undefined,v?'active':'disabled'))}
             />
           ),
         },
@@ -70,7 +63,7 @@ export const RiskModule = defineComponent({
                   title="复核放行"
                   requireReason
                   reasonLabel="复核意见"
-                  onConfirm={() => setWarning(r.id, '已放行')}
+                  onConfirm={(reason:string) => runRecordAction('risk',r.id,'resolve',reason,{status:'allowed'})}
                 />
                 <ActionDialog
                   trigger={
@@ -82,7 +75,7 @@ export const RiskModule = defineComponent({
                   requireReason
                   reasonLabel="拒绝原因"
                   destructive
-                  onConfirm={() => setWarning(r.id, '已拒绝')}
+                  onConfirm={(reason:string) => runRecordAction('risk',r.id,'resolve',reason,{status:'rejected'})}
                 />
               </div>
             ) : (

@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { Notice } from '@/components/admin/shared'
-import { feeConfig } from '@/lib/mock-data'
+import { currencyDigits, feeConfig, products, recordData, runRecordAction } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type Config = typeof feeConfig
@@ -18,8 +18,8 @@ const FIELDS: { key: keyof Config; label: string; suffix: string; group: string;
   { key: 'auditFeeRate', label: '审计费率', suffix: '%', group: '借款费用（放款时扣除）', help: '按借款本金计算' },
   { key: 'termDays', label: '借款周期', suffix: '天', group: '借款费用（放款时扣除）', help: '到期一次性归还本金' },
   { key: 'penaltyDailyRate', label: '罚息日费率', suffix: '%/天', group: '逾期费用', help: '按借款本金 × 逾期天数计算' },
-  { key: 'liquidatedDailyRate', label: '违约金日费率', suffix: '%/天', group: '逾期费用', help: '按借款本金 × 逾期天数计算' },
-  { key: 'liquidatedCapRate', label: '违约金封顶', suffix: '% 本金', group: '逾期费用', help: '违约金累计达到上限后停止增加' },
+  { key: 'liquidatedDailyRate', label: '每日违约金', suffix: '金额/天', group: '逾期费用', help: '每日金额 × 逾期天数' },
+  { key: 'liquidatedCapRate', label: '违约金封顶', suffix: '金额', group: '逾期费用', help: '违约金累计达到上限后停止增加' },
 ]
 
 export const FeeConfig = defineComponent({
@@ -53,10 +53,11 @@ export const FeeConfig = defineComponent({
       const upfront = (principal * upfrontRate) / 100
       const received = principal - upfront
       const penalty = (principal * cfg.penaltyDailyRate * overdueDays) / 100
-      const liquidatedRaw = (principal * cfg.liquidatedDailyRate * overdueDays) / 100
-      const liquidatedCap = (principal * cfg.liquidatedCapRate) / 100
+      const liquidatedRaw = cfg.liquidatedDailyRate * overdueDays
+      const liquidatedCap = cfg.liquidatedCapRate
       const liquidated = Math.min(liquidatedRaw, liquidatedCap)
       const dirty = JSON.stringify(cfg) !== JSON.stringify(saved)
+      const active = products.find(product=>product.status==='已上线')
       const groups = [...new Set(FIELDS.map((f) => f.group))]
 
       return (
@@ -64,7 +65,7 @@ export const FeeConfig = defineComponent({
           <Card>
             <CardHeader>
               <CardTitle class="text-sm">费用规则配置</CardTitle>
-              <CardDescription class="text-xs">修改需二次确认并记录至操作日志，仅对新申请的借款生效。</CardDescription>
+              <CardDescription class="text-xs">{active ? `当前产品：${active.name}。费用修改仅对新申请生效。` : '暂无已上线产品。'}</CardDescription>
             </CardHeader>
             <CardContent class="flex flex-col gap-5">
               {groups.map((g) => (
@@ -79,7 +80,7 @@ export const FeeConfig = defineComponent({
                             id={`fee-${f.key}`}
                             type="number"
                             min={0}
-                            step={f.key === 'termDays' ? 1 : 0.5}
+                            step={f.key === 'termDays' ? 1 : 0.01} disabled={['termDays','penaltyDailyRate'].includes(f.key)}
                             value={cfg[f.key]}
                             onValueChange={(value: string) => setCfg({ ...cfg, [f.key]: Number(value) })}
                             class="tabular-nums"
@@ -100,15 +101,24 @@ export const FeeConfig = defineComponent({
                 </Button>
                 <ActionDialog
                   trigger={
-                    <Button disabled={!dirty}>
+                    <Button disabled={!dirty||!active}>
                       <Save data-icon="inline-start" /> 保存配置
                     </Button>
                   }
                   title="确认修改费用规则"
-                  description={`借款费用合计 ${upfrontRate}%，罚息 ${cfg.penaltyDailyRate}%/天，违约金 ${cfg.liquidatedDailyRate}%/天（封顶 ${cfg.liquidatedCapRate}%）。`}
+                  description={`借款费用合计 ${upfrontRate}%，罚息 ${cfg.penaltyDailyRate}%/天，每日违约金 ${money(cfg.liquidatedDailyRate)}（封顶 ${money(cfg.liquidatedCapRate)}）。`}
                   requireReason
                   reasonLabel="修改原因"
-                  onConfirm={() => setSaved(cfg)}
+                  onConfirm={async (reason:string) => {
+                    if(!active)throw new Error('暂无已上线产品')
+                    const unit=10**currencyDigits(String(recordData('products',active.id)?.data.currency??'USD'))
+                    await runRecordAction('products',active.id,'fees',reason,{fees:{
+                      interestBps:Math.round(cfg.interestRate*100),serviceBps:Math.round(cfg.serviceFeeRate*100),
+                      auditBps:Math.round(cfg.auditFeeRate*100),penaltyDaily:Math.round(cfg.liquidatedDailyRate*unit),
+                      penaltyCap:Math.round(cfg.liquidatedCapRate*unit),
+                    }})
+                    setSaved({...cfg})
+                  }}
                 />
               </div>
             </CardContent>

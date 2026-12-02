@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { TICKET_CATEGORIES, tickets } from '@/lib/mock-data'
+import { recordData, runRecordAction, TICKET_CATEGORIES, tickets } from '@/lib/page-data'
 
 type TK = (typeof tickets)[number]
 
@@ -14,13 +14,9 @@ export const SupportModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const rowsState = shallowRef(tickets)
-    const setRows = (next: typeof rowsState.value | ((previous: typeof rowsState.value) => typeof rowsState.value)) => {
-      rowsState.value = typeof next === "function" ? next(rowsState.value) : next
-    }
 
     return () => {
       const rows = rowsState.value
-      const setStatus = (id: string, status: string) => setRows((p) => p.map((r) => (r.id === id ? { ...r, status: status as TK['status'] } : r)))
 
       const columns: Column<TK>[] = [
         { key: 'id', header: '工单编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -48,8 +44,9 @@ export const SupportModule = defineComponent({
                 requireReason
                 reasonLabel="回复内容"
                 confirmLabel="标记为已解决"
-                onConfirm={() => setStatus(r.id, '已解决')}
-              />
+                onConfirm={(reason:string) => runRecordAction('support',r.id,'resolve',reason)}>
+                <p class="whitespace-pre-wrap text-sm">{String(recordData('support',r.id)?.data.content ?? recordData('support',r.id)?.data.description ?? '')}</p>
+              </ActionDialog>
             ) : (
               <span class="text-xs text-muted-foreground">—</span>
             ),

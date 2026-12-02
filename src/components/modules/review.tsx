@@ -1,5 +1,6 @@
 import { defineComponent, shallowRef } from 'vue'
-import { Plus, Smartphone } from 'lucide-vue-next'
+import { Smartphone } from 'lucide-vue-next'
+import { ElMessage } from 'element-plus'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -7,7 +8,9 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { Notice, StatusBadge } from '@/components/admin/shared'
-import { phoneModels } from '@/lib/mock-data'
+import { adminAccount } from '@/lib/admin-auth'
+import { phoneModels, reloadResource } from '@/lib/page-data'
+import { PhoneModelCreate } from '@/components/modules/phone-model-create'
 import { money } from '@/lib/format'
 
 type PM = (typeof phoneModels)[number]
@@ -16,7 +19,7 @@ const Simulator = defineComponent({
   name: "Simulator",
   inheritAttrs: false,
   setup(_, { attrs }) {
-    const modelIdState = shallowRef((attrs.models as PM[])[0].id)
+    const modelIdState = shallowRef((attrs.models as PM[])[0]?.id ?? '')
     const setModelId = (next: typeof modelIdState.value | ((previous: typeof modelIdState.value) => typeof modelIdState.value)) => {
       modelIdState.value = typeof next === "function" ? next(modelIdState.value) : next
     }
@@ -28,8 +31,8 @@ const Simulator = defineComponent({
     function render({ models }: { models: PM[] }) {
       const modelId = modelIdState.value
       const amount = amountState.value
-      const m = models.find((x) => x.id === modelId)!
-      const pass = m.status === '已启用' && amount <= m.limit
+      const m = models.find((x) => x.id === modelId)
+      const pass = m?.status === '已启用' && amount <= m.limit
       return (
         <Card class="h-fit">
           <CardHeader>
@@ -55,17 +58,17 @@ const Simulator = defineComponent({
             </div>
             <dl class="grid grid-cols-2 gap-2 rounded-md bg-muted/60 p-3">
               <dt class="text-muted-foreground">型号库额度</dt>
-              <dd class="text-right font-medium tabular-nums">{money(m.limit)}</dd>
+              <dd class="text-right font-medium tabular-nums">{money(m?.limit ?? Number.NaN)}</dd>
               <dt class="text-muted-foreground">型号状态</dt>
               <dd class="text-right">
-                <StatusBadge status={m.status} />
+                <StatusBadge status={m?.status ?? '—'} />
               </dd>
               <dt class="text-muted-foreground">评估结果</dt>
               <dd class="text-right">
-                <StatusBadge status={pass ? '审核通过' : '审核未通过'} />
+                <StatusBadge status={m ? (pass ? '审核通过' : '审核未通过') : '—'} />
               </dd>
             </dl>
-            {!pass ? <Notice tone="danger">{m.status !== '已启用' ? '该型号已停用，不支持借款。' : `申请金额超过型号额度，建议额度 ${money(m.limit)}。`}</Notice> : null}
+            {m && !pass ? <Notice tone="danger">{m.status !== '已启用' ? '该型号已停用，不支持借款。' : `申请金额超过型号额度，建议额度 ${money(m.limit)}。`}</Notice> : null}
           </CardContent>
         </Card>
       )
@@ -79,8 +82,21 @@ export const ReviewModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const rowsState = shallowRef(phoneModels)
+    const refreshing=shallowRef(false)
+    const refreshFailed=shallowRef(false)
     const setRows = (next: typeof rowsState.value | ((previous: typeof rowsState.value) => typeof rowsState.value)) => {
       rowsState.value = typeof next === "function" ? next(rowsState.value) : next
+    }
+    async function refreshModels() {
+      if (refreshing.value) return
+      refreshing.value=true
+      try {
+        await reloadResource('phone-models')
+        setRows(phoneModels)
+        refreshFailed.value=false
+      } catch {
+        refreshFailed.value=true
+      } finally {refreshing.value=false}
     }
 
     return () => {
@@ -116,10 +132,15 @@ export const ReviewModule = defineComponent({
               <TabsTrigger value="models">手机型号库</TabsTrigger>
               <TabsTrigger value="simulate">额度评估模拟</TabsTrigger>
             </TabsList>
-            <Button>
-              <Plus data-icon="inline-start" /> 新增型号
-            </Button>
+            {adminAccount.value?.username==='admin'&&<PhoneModelCreate disabled={refreshing.value} onCreated={()=>{
+              ElMessage.success('型号已保存')
+              void refreshModels()
+            }} />}
           </div>
+          {refreshFailed.value&&<div role="alert" class="flex items-center gap-2 text-sm">
+            <span>型号已保存，列表刷新失败。</span>
+            <Button variant="link" disabled={refreshing.value} onClick={refreshModels}>重试刷新</Button>
+          </div>}
           <TabsContent value="models">
             <DataTable
               columns={columns}

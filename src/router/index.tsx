@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { checkAdminSession } from '@/lib/admin-auth'
+import { loadPageData } from '@/lib/page-data'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -31,7 +32,10 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   if (to.name === 'admin-login') return true
   try {
-    if (await checkAdminSession()) return true
+    if (await checkAdminSession()) {
+      await loadPageData(to.path)
+      return true
+    }
   } catch {
     return { name: 'admin-login', query: { next: to.fullPath, unavailable: '1' } }
   }

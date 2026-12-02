@@ -1,21 +1,32 @@
-import { defineComponent, shallowRef } from 'vue'
+import { defineComponent, ref, watch } from 'vue'
 import { Ban, ShieldCheck, UserMinus } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
+import { apiData } from '@/lib/admin-auth'
 
 export const UserAccountActions = defineComponent({
   name: "UserAccountActions",
   inheritAttrs: false,
-  setup(_, { attrs }) {
-    const { initialStatus } = attrs as { initialStatus: string }
-    const statusState = shallowRef(initialStatus)
-    const setStatus = (next: typeof statusState.value | ((previous: typeof statusState.value) => typeof statusState.value)) => {
-      statusState.value = typeof next === "function" ? next(statusState.value) : next
+  props: {
+    userId: { type: String, required: true },
+    initialStatus: { type: String, required: true },
+    loanStatus: { type: String, required: true },
+  },
+  setup(props) {
+    const statusState = ref(props.initialStatus)
+    watch(() => props.initialStatus, status => { statusState.value = status })
+
+    async function update(target:string, display:string, reason:string) {
+      await apiData('users/'+encodeURIComponent(props.userId)+'/status','PATCH',{status:target,reason})
+      statusState.value = display
     }
 
-    function render({ initialStatus }: { initialStatus: string }) {
+    return () => {
       const status = statusState.value
+      const closureHint = status === '已注销' ? '账户已注销'
+        : ['审核中', '还款中', '已逾期'].includes(props.loanStatus) ? '账户仍有未完成的贷款业务'
+        : ''
       return (
         <div class="flex flex-wrap items-center gap-2" aria-live="polite">
           <span class="text-sm text-muted-foreground">账户状态</span>
@@ -29,10 +40,10 @@ export const UserAccountActions = defineComponent({
               }
               title="解除账户限制"
               description="解除后用户可正常登录、申请贷款。"
-              hideReason
-              onConfirm={() => setStatus('正常')}
+              requireReason
+              onConfirm={(reason:string) => update('active','正常',reason)}
             />
-          ) : (
+          ) : status === '正常' ? (
             <ActionDialog
               trigger={
                 <Button variant="outline" size="sm">
@@ -41,28 +52,35 @@ export const UserAccountActions = defineComponent({
               }
               title="限制账户功能"
               description="限制后用户无法发起新的贷款申请，已有借款不受影响。"
-              hideReason
+              requireReason
               destructive
               confirmLabel="确认限制"
-              onConfirm={() => setStatus('受限')}
+              onConfirm={(reason:string) => update('restricted','受限',reason)}
             />
-          )}
-          <ActionDialog
+          ) : null}
+          {closureHint ? (
+            <>
+              <Button variant="destructive" size="sm" disabled>
+                <UserMinus data-icon="inline-start" /> 注销处理
+              </Button>
+              <span class="text-sm text-muted-foreground">{closureHint}</span>
+            </>
+          ) : <ActionDialog
             trigger={
               <Button variant="destructive" size="sm">
                 <UserMinus data-icon="inline-start" /> 注销处理
               </Button>
             }
-            title="处理注销申请"
-            description="存在未结清借款的用户不可完成注销，系统将保留必要的合规记录。"
-            hideReason
+            title="注销用户账号"
+            description="注销后用户将退出登录，无法再次登录。用户资料及业务记录仍可在后台查看。"
+            requireReason
+            reasonLabel="注销原因"
             destructive
             confirmLabel="确认注销"
-            onConfirm={() => setStatus('注销中')}
-          />
+            onConfirm={(reason:string) => update('closed','已注销',reason)}
+          />}
         </div>
       )
     }
-    return () => render(attrs as never)
   },
 })

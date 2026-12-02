@@ -1,11 +1,12 @@
 import { defineComponent, shallowRef } from 'vue'
 import { Bell, Lock } from 'lucide-vue-next'
+import { RecordPreview } from './record-dialogs'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { Notice, StatusBadge } from '@/components/admin/shared'
-import { feeConfig, overdueLoans } from '@/lib/mock-data'
+import { feeConfig, mutateRow, overdueLoans, refreshAfterWrite } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type O = (typeof overdueLoans)[number]
@@ -21,13 +22,9 @@ export const OverdueModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const rowsState = shallowRef(overdueLoans)
-    const setRows = (next: typeof rowsState.value | ((previous: typeof rowsState.value) => typeof rowsState.value)) => {
-      rowsState.value = typeof next === "function" ? next(rowsState.value) : next
-    }
 
     return () => {
       const rows = rowsState.value
-      const setStatus = (loanId: string, status: string) => setRows((p) => p.map((r) => (r.loanId === loanId ? { ...r, status: status as O['status'] } : r)))
 
       const columns: Column<O>[] = [
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
@@ -54,22 +51,10 @@ export const OverdueModule = defineComponent({
                   </Button>
                 }
                 title={`向 ${r.userName} 发送还款提醒`}
-                description={`将通过短信与推送发送逾期提醒，当前应还 ${money(r.total)}。`}
-                onConfirm={() => setStatus(r.loanId, '已提醒')}
+                requireReason description={`将记录模拟逾期提醒，当前应还 ${money(r.total)}。`}
+                onConfirm={async (reason:string) => {await mutateRow('overdue',r.id,'POST','/remind',{reason}); await refreshAfterWrite('overdue')}}
               />
-              <ActionDialog
-                trigger={
-                  <Button variant="ghost" size="icon-sm" aria-label="远程锁机" disabled={r.status === '已锁机'}>
-                    <Lock />
-                  </Button>
-                }
-                title="发起谷歌账户远程锁机"
-                description={`设备：${r.device}。锁机后用户结清欠款可自动解锁，该操作需记录操作原因。`}
-                requireReason
-                destructive
-                confirmLabel="确认锁机"
-                onConfirm={() => setStatus(r.loanId, '已锁机')}
-              />
+              <RecordPreview label="远程锁机" title="远程锁机不可用" value="当前环境未接入设备锁机服务。" v-slots={{trigger:()=> <Button variant="ghost" size="icon-sm" aria-label="远程锁机"><Lock /></Button>}} />
             </div>
           ),
         },

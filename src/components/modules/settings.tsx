@@ -1,4 +1,4 @@
-import { defineComponent, shallowRef } from 'vue'
+import { defineComponent, reactive, ref, shallowRef } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -7,27 +7,22 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { StatusBadge } from '@/components/admin/shared'
-import { countryConfigs } from '@/lib/mock-data'
+import { confirmChange, countryConfigs, paymentChannels, recordData, refreshAfterWrite, saveRecordData, systemSettings } from '@/lib/page-data'
+
+import { apiData } from '@/lib/admin-auth'
 
 type CC = (typeof countryConfigs)[number]
-
-const PAYMENT_CHANNELS = [
-  { name: 'GCash', type: '电子钱包', scope: '放款 / 还款', fee: '1.5%', enabled: true },
-  { name: 'Maya', type: '电子钱包', scope: '放款 / 还款', fee: '1.5%', enabled: true },
-  { name: '7-Eleven', type: '线下便利店', scope: '还款', fee: '₱15 / 笔', enabled: true },
-  { name: '银行转账', type: '银行卡', scope: '放款 / 还款', fee: '₱10 / 笔', enabled: true },
-  { name: 'Coins.ph', type: '电子钱包', scope: '还款', fee: '1.2%', enabled: false },
-]
 
 const Field = defineComponent({
   name: "Field",
   inheritAttrs: false,
-  setup(_, { attrs }) {
+  emits:['change'],
+  setup(_, { attrs, emit }) {
     function render({ id, label, defaultValue, hint }: { id: string; label: string; defaultValue: string; hint?: string }) {
       return (
         <div class="flex flex-col gap-1.5">
           <Label for={id}>{label}</Label>
-          <Input id={id} defaultValue={defaultValue} />
+          <Input id={id} value={defaultValue} onValueChange={(value:string)=>emit('change',value)} />
           {hint ? <p class="text-xs text-muted-foreground">{hint}</p> : null}
         </div>
       )
@@ -40,14 +35,29 @@ export const SettingsModule = defineComponent({
   name: "SettingsModule",
   inheritAttrs: false,
   setup() {
+    const draft=reactive<Record<string,string|boolean>>({})
+    const saving=ref(false)
+    const change=(key:string,value:string|boolean)=>{draft[key]=value}
+    const field=(key:string)=>String(draft[key]??systemSettings[key]??'')
+    async function save() {
+      if(saving.value)return
+      saving.value=true
+      try {
+        await confirmChange(async reason=>{
+          const data={...systemSettings,...draft,otpMinutes:Number(field('otpMinutes')),sessionMinutes:Number(field('sessionMinutes'))}
+          if(!field('name').trim()||![data.otpMinutes,data.sessionMinutes].every(n=>Number.isInteger(n)&&n>0&&n<=1440))
+            throw new Error('请输入平台名称和 1–1440 分钟的有效时限')
+          if(recordData('settings','platform'))await saveRecordData('settings','platform',data,reason)
+          else{
+            await apiData('settings','POST',{code:'platform',title:'平台基础信息',status:'active',data,reason})
+            await refreshAfterWrite('settings')
+          }
+          Object.keys(draft).forEach(key=>delete draft[key])
+        })
+      } finally {saving.value=false}
+    }
     const countriesState = shallowRef(countryConfigs)
-    const setCountries = (next: typeof countriesState.value | ((previous: typeof countriesState.value) => typeof countriesState.value)) => {
-      countriesState.value = typeof next === "function" ? next(countriesState.value) : next
-    }
-    const channelsState = shallowRef(PAYMENT_CHANNELS)
-    const setChannels = (next: typeof channelsState.value | ((previous: typeof channelsState.value) => typeof channelsState.value)) => {
-      channelsState.value = typeof next === "function" ? next(channelsState.value) : next
-    }
+    const channelsState = shallowRef(paymentChannels)
 
     return () => {
       const countries = countriesState.value
@@ -64,7 +74,7 @@ export const SettingsModule = defineComponent({
         {
           key: 'enabled',
           header: '开放',
-          render: (r) => <Switch checked={r.enabled} aria-label={`开放 ${r.name}`} onCheckedChange={(v: boolean) => setCountries((p) => p.map((x) => (x.code === r.code ? { ...x, enabled: v } : x)))} />,
+          render: (r) => <Switch checked={r.enabled} aria-label={`开放 ${r.name}`} onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('regions',r.code,{},reason,undefined,v?'active':'disabled'))} />,
         },
       ]
 
@@ -78,7 +88,7 @@ export const SettingsModule = defineComponent({
         {
           key: 'enabled',
           header: '启用',
-          render: (r) => <Switch checked={r.enabled} aria-label={`启用 ${r.name}`} onCheckedChange={(v: boolean) => setChannels((p) => p.map((x) => (x.name === r.name ? { ...x, enabled: v } : x)))} />,
+          render: (r) => <Switch checked={r.enabled} aria-label={`启用 ${r.name}`} onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('settings',r.code,{},reason,undefined,v?'active':'disabled'))} />,
         },
       ]
 
@@ -96,22 +106,22 @@ export const SettingsModule = defineComponent({
                 <CardDescription class="text-xs">影响 App 展示、协议与客服联系方式。</CardDescription>
               </CardHeader>
               <CardContent class="grid gap-4 sm:grid-cols-2">
-                <Field id="s-name" label="平台名称" defaultValue="QuickLoan" />
-                <Field id="s-hotline" label="客服热线" defaultValue="+63 2 8888 0000" />
-                <Field id="s-email" label="客服邮箱" defaultValue="support@quickloan.ph" />
-                <Field id="s-hours" label="客服时间" defaultValue="每日 08:00 – 22:00" />
-                <Field id="s-otp" label="验证码有效期（分钟）" defaultValue="5" />
-                <Field id="s-session" label="后台会话超时（分钟）" defaultValue="30" hint="超时后需重新登录" />
+                <Field id="s-name" label="平台名称" defaultValue={field('name')} onChange={(value:string)=>change('name',value)} />
+                <Field id="s-hotline" label="客服热线" defaultValue={field('hotline')} onChange={(value:string)=>change('hotline',value)} />
+                <Field id="s-email" label="客服邮箱" defaultValue={field('email')} onChange={(value:string)=>change('email',value)} />
+                <Field id="s-hours" label="客服时间" defaultValue={field('hours')} onChange={(value:string)=>change('hours',value)} />
+                <Field id="s-otp" label="验证码有效期（分钟）" defaultValue={field('otpMinutes')} onChange={(value:string)=>change('otpMinutes',value)} />
+                <Field id="s-session" label="后台会话超时（分钟）" defaultValue={field('sessionMinutes')} onChange={(value:string)=>change('sessionMinutes',value)} hint="超时后需重新登录" />
                 <div class="flex items-center justify-between rounded-md border p-3 sm:col-span-2">
                   <div>
                     <Label for="s-maint">系统维护模式</Label>
                     <p class="text-xs text-muted-foreground">开启后 App 暂停新申请，仅允许还款。</p>
                   </div>
-                  <Switch id="s-maint" />
+                  <Switch id="s-maint" checked={(draft.maintenance??systemSettings.maintenance) === true} onCheckedChange={(value:boolean)=>change('maintenance',value)} />
                 </div>
               </CardContent>
               <CardFooter class="justify-end">
-                <Button>保存配置</Button>
+                <Button disabled={saving.value} onClick={save}>保存配置</Button>
               </CardFooter>
             </Card>
           </TabsContent>

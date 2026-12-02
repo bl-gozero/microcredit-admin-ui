@@ -1,10 +1,11 @@
 import { defineComponent, shallowRef } from 'vue'
+import { RecordPreview } from './record-dialogs'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { Notice, StatusBadge } from '@/components/admin/shared'
-import { disbursements } from '@/lib/mock-data'
+import { disbursements, runLinkedLoanAction } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type D = (typeof disbursements)[number]
@@ -14,13 +15,9 @@ export const DisbursementsModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const rowsState = shallowRef(disbursements)
-    const setRows = (next: typeof rowsState.value | ((previous: typeof rowsState.value) => typeof rowsState.value)) => {
-      rowsState.value = typeof next === "function" ? next(rowsState.value) : next
-    }
 
     return () => {
       const rows = rowsState.value
-      const setStatus = (id: string, status: string) => setRows((p) => p.map((r) => (r.id === id ? { ...r, status: status as D['status'] } : r)))
 
       const base: Column<D>[] = [
         { key: 'id', header: '放款编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -49,9 +46,9 @@ export const DisbursementsModule = defineComponent({
                     确认放款
                   </Button>
                 }
-                title="确认放款"
-                description={`将向 ${r.account} 发放 ${money(r.actual)}（已扣除费用 ${money(r.fees)}）。资金操作需二次确认。`}
-                onConfirm={() => setStatus(r.id, '放款处理中')}
+                title="确认模拟放款" requireReason
+                description={`将模拟发放 ${money(r.actual)}（已扣除费用 ${money(r.fees)}）。资金操作需二次确认。`}
+                onConfirm={(reason:string) => runLinkedLoanAction(r.id.startsWith('authorized-')?'applications':'disbursements', r.id.replace(/^authorized-/,''), r.status==='放款失败'?'simulate-retry':'simulate-fund', reason || '确认模拟放款')}
               />
             ) : r.status === '放款失败' ? (
               <div class="flex justify-end gap-3">
@@ -64,19 +61,9 @@ export const DisbursementsModule = defineComponent({
                   title="重新提交放款"
                   requireReason
                   reasonLabel="处理说明"
-                  onConfirm={() => setStatus(r.id, '放款处理中')}
+                  onConfirm={(reason:string) => runLinkedLoanAction(r.id.startsWith('authorized-')?'applications':'disbursements', r.id.replace(/^authorized-/,''), r.status==='放款失败'?'simulate-retry':'simulate-fund', reason || '确认模拟放款')}
                 />
-                <ActionDialog
-                  trigger={
-                    <Button variant="link" size="sm" class="h-auto p-0 text-destructive">
-                      取消放款
-                    </Button>
-                  }
-                  title="取消放款"
-                  requireReason
-                  destructive
-                  onConfirm={() => setStatus(r.id, '已取消')}
-                />
+                <RecordPreview label="取消放款" title="取消放款不可用" value="当前演练流程支持失败后重试，暂未提供取消放款流程。" />
               </div>
             ) : (
               <span class="text-xs text-muted-foreground">—</span>

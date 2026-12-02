@@ -3,7 +3,7 @@ import Link from '@/lib/link'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { StatusBadge } from '@/components/admin/shared'
-import { COUNTRIES, users, type User } from '@/lib/mock-data'
+import { COUNTRIES, users, type User } from '@/lib/page-data'
 
 const columns: Column<User>[] = [
   { key: 'id', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -41,9 +41,9 @@ export const UsersTable = defineComponent({
           searchKeys={['id', 'name', 'phone', 'email']}
           searchPlaceholder="用户编号 / 姓名 / 手机号 / 邮箱"
           filters={[
-            { key: 'certStatus', label: '认证', options: ['未认证', '审核中', '已认证', '认证失败'] },
+            { key: 'certStatus', label: '认证', options: ['未认证', '待审核', '人工复核', '待重新提交', '已认证', '认证失败'] },
             { key: 'loanStatus', label: '贷款', options: ['无贷款', '审核中', '还款中', '已逾期', '已结清'] },
-            { key: 'accountStatus', label: '账户', options: ['正常', '受限', '注销中'] },
+            { key: 'accountStatus', label: '账户', options: ['正常', '受限', '已注销'] },
             { key: 'country', label: '国家', options: COUNTRIES },
           ]}
         />

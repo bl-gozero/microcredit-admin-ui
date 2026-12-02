@@ -1,4 +1,5 @@
 import { defineComponent, shallowRef, type VNode, type VNodeChild } from 'vue'
+import { ElMessage } from 'element-plus'
 import {
   Dialog,
   DialogClose,
@@ -18,6 +19,7 @@ export const ActionDialog = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
     const openState = shallowRef(false)
+    const pending = shallowRef(false)
     const setOpen = (next: typeof openState.value | ((previous: typeof openState.value) => typeof openState.value)) => {
       openState.value = typeof next === "function" ? next(openState.value) : next
     }
@@ -51,7 +53,7 @@ export const ActionDialog = defineComponent({
   requireReason?: boolean
   reasonLabel?: string
   children?: VNodeChild
-  onConfirm?: (reason: string) => void
+  onConfirm?: (reason: string) => void | Promise<void>
 }) {
       const open = openState.value
       const reason = reasonState.value
@@ -62,6 +64,7 @@ export const ActionDialog = defineComponent({
         <Dialog
           open={open}
           onOpenChange={(o: boolean) => {
+            if (pending.value) return
             setOpen(o)
             if (!o) {
               setReason('')
@@ -82,7 +85,7 @@ export const ActionDialog = defineComponent({
                 {requireReason ? <span class="text-destructive">*</span> : <span class="text-muted-foreground">（选填）</span>}
               </Label>
               <Textarea
-                id="action-reason"
+                id="action-reason" maxlength={500} disabled={pending.value}
                 value={reason}
                 onValueChange={setReason}
                 onBlur={() => setTouched(true)}
@@ -93,16 +96,22 @@ export const ActionDialog = defineComponent({
               <p class="text-xs text-muted-foreground">系统将记录操作人员、操作时间、修改前后内容及操作原因。</p>
             </div> : null}
             <DialogFooter>
-              <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
+              <DialogClose render={<Button variant="outline" disabled={pending.value} />}>取消</DialogClose>
               <Button
                 variant={destructive ? 'destructive' : 'default'}
-                onClick={() => {
+                disabled={pending.value}
+                onClick={async () => {
                   setTouched(true)
-                  if (invalid) return
-                  onConfirm?.(reason)
-                  setOpen(false)
-                  setReason('')
-                  setTouched(false)
+                  if (invalid || pending.value) return
+                  pending.value=true
+                  try {
+                    await onConfirm?.(reason)
+                    setOpen(false)
+                    setReason('')
+                    setTouched(false)
+                  } catch(error) {
+                    ElMessage.error(error instanceof Error?error.message:'操作失败')
+                  } finally { pending.value=false }
                 }}
               >
                 {confirmLabel}

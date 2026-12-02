@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { InfoGrid, Notice, StatusBadge } from '@/components/admin/shared'
-import { bills, feeConfig } from '@/lib/mock-data'
+import { bills, billFees } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type B = (typeof bills)[number]
@@ -13,8 +13,7 @@ const BillDetail = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs }) {
     function render({ row }: { row: B }) {
-      const service = (row.principal * feeConfig.serviceFeeRate) / 100
-      const audit = (row.principal * feeConfig.auditFeeRate) / 100
+      const {service,audit}=billFees(row.id)
       return (
         <Sheet>
           <SheetTrigger render={<Button variant="link" size="sm" class="h-auto p-0" />}>账单详情</SheetTrigger>
@@ -42,9 +41,9 @@ const BillDetail = defineComponent({
                 <InfoGrid
                   items={[
                     { label: '借款本金', value: money(row.principal) },
-                    { label: `利息（${feeConfig.interestRate}%，放款时已扣）`, value: money(row.interest) },
-                    { label: `服务费（${feeConfig.serviceFeeRate}%，已扣）`, value: money(service) },
-                    { label: `审计费（${feeConfig.auditFeeRate}%，已扣）`, value: money(audit) },
+                    { label: '利息（放款时已扣）', value: money(row.interest) },
+                    { label: '服务费（已扣）', value: money(service) },
+                    { label: '审计费（已扣）', value: money(audit) },
                     { label: '到期应还', value: <span class="font-semibold">{money(row.total)}</span> },
                   ]}
                 />

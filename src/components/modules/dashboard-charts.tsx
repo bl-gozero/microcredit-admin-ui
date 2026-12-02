@@ -1,7 +1,7 @@
 import { defineComponent, type VNodeChild } from 'vue'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { TrendChart, type ChartConfig } from '@/components/ui/chart'
-import { dashboardTrend } from '@/lib/mock-data'
+import { dashboardTrend } from '@/lib/page-data'
 
 const config = {
   newUsers: { label: '新增用户', color: 'var(--chart-1)' },
@@ -45,10 +45,10 @@ export const DashboardCharts = defineComponent({
             <TrendChart data={dashboardTrend.slice(-14)} config={config} keys={["disbursed", "repaid"]} mode="bar" />
           </ChartCard>
           <ChartCard title="贷款审核通过率" desc="口径：审核通过数 ÷ 当日完成审核申请数（型号库自动评估）">
-            <TrendChart data={dashboardTrend} config={config} keys={["approvalRate"]} min={50} max={90} />
+            <TrendChart data={dashboardTrend} config={config} keys={["approvalRate"]} max={100} />
           </ChartCard>
           <ChartCard title="逾期率趋势" desc="口径：当前逾期本金 ÷ 当前在贷本金">
-            <TrendChart data={dashboardTrend} config={config} keys={["overdueRate"]} max={10} />
+            <TrendChart data={dashboardTrend} config={config} keys={["overdueRate"]} max={100} />
           </ChartCard>
         </div>
       )

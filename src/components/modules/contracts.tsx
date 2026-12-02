@@ -1,9 +1,9 @@
 import { defineComponent } from 'vue'
-import { Button } from '@/components/ui/button'
+import { RecordPreview, TemplateBodyEditor } from './record-dialogs'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { StatusBadge } from '@/components/admin/shared'
-import { contracts, contractTemplates } from '@/lib/mock-data'
+import { contracts, contractTemplates, recordData } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type C = (typeof contracts)[number]
@@ -23,11 +23,9 @@ const contractCols: Column<C>[] = [
     key: 'actions',
     header: '操作',
     className: 'text-right',
-    render: () => (
-      <Button variant="link" size="sm" class="h-auto p-0">
-        查看合同
-      </Button>
-    ),
+    render: (r) => <RecordPreview label="查看合同" title={r.id} value={JSON.stringify({
+      签署状态:r.status,签署时间:r.signedAt,合同快照:recordData('contracts',r.id)?.data,
+    },null,2)} />,
   },
 ]
 
@@ -43,24 +41,20 @@ const templateCols: Column<T>[] = [
     key: 'actions',
     header: '操作',
     className: 'text-right',
-    render: () => (
+    render: (r) => (
       <div class="flex justify-end gap-3">
-        <Button variant="link" size="sm" class="h-auto p-0">
-          编辑
-        </Button>
-        <Button variant="link" size="sm" class="h-auto p-0">
-          版本记录
-        </Button>
+        <TemplateBodyEditor resource="contract-templates" code={r.id} title="编辑合同模板" />
+        <RecordPreview label="版本记录" title={r.name} value={JSON.stringify(recordData('contract-templates',r.id)?.data.history??[],null,2)} />
       </div>
     ),
   },
 ]
 
-const signLogs = contracts
+const readSignLogs = () => contracts
   .filter((c) => c.status === '已签署')
-  .map((c, i) => ({ id: `SG${c.id.slice(1)}`, contractId: c.id, userId: c.userId, method: '电子签名 + 短信验证码', ip: `112.${20 + i}.${(i * 37) % 255}.${(i * 13) % 250}`, time: c.signedAt, status: '签署成功' }))
+  .map(c => ({ id: c.id, contractId: c.id, userId: c.userId, method: '模拟签署', ip: '—', time: c.signedAt, status: '签署成功' }))
 
-type S = (typeof signLogs)[number]
+type S = ReturnType<typeof readSignLogs>[number]
 
 const signCols: Column<S>[] = [
   { key: 'id', header: '签署流水', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -91,7 +85,7 @@ export const ContractsModule = defineComponent({
             <DataTable columns={templateCols} data={contractTemplates} rowKey="id" />
           </TabsContent>
           <TabsContent value="logs">
-            <DataTable columns={signCols} data={signLogs} rowKey="id" exportName="签署记录" searchKeys={['contractId', 'userId']} />
+            <DataTable columns={signCols} data={readSignLogs()} rowKey="id" exportName="签署记录" searchKeys={['contractId', 'userId']} />
           </TabsContent>
         </Tabs>
       )

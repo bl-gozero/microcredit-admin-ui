@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InfoGrid, PageHeader, StatusBadge } from '@/components/admin/shared'
 import { UserAccountActions } from '@/components/modules/user-account-actions'
-import { applications, users, verifications } from '@/lib/mock-data'
+import { applications, users, verifications } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 const UserDetailPage = defineComponent({
@@ -31,7 +31,7 @@ const UserDetailPage = defineComponent({
               <ArrowLeft data-icon="inline-start" /> 返回用户列表
             </Button>
           </div>
-          <PageHeader title={`${user.name}`} description={`用户编号 ${user.id} · 注册于 ${user.registeredAt}`} actions={<UserAccountActions initialStatus={user.accountStatus} />} />
+          <PageHeader title={`${user.name}`} description={`用户编号 ${user.id} · 注册于 ${user.registeredAt}`} actions={<UserAccountActions key={user.id} userId={user.id} initialStatus={user.accountStatus} loanStatus={user.loanStatus} />} />
 
           <Tabs defaultValue="basic">
             <TabsList>
@@ -74,7 +74,7 @@ const UserDetailPage = defineComponent({
                       { label: '认证状态', value: <StatusBadge status={user.certStatus} /> },
                       { label: '证件类型', value: verification?.docType ?? '—' },
                       { label: '提交时间', value: verification?.submittedAt ?? '—' },
-                      { label: '人脸比对分', value: verification ? `${verification.faceScore} 分` : '—' },
+                      { label: '人脸比对分', value: verification && Number.isFinite(verification.faceScore) ? `${verification.faceScore} 分` : '—' },
                       { label: '证件有效期至', value: verification?.docExpiry ?? '—' },
                       { label: '审核人员', value: verification?.reviewer ?? '—' },
                     ]}

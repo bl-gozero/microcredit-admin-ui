@@ -1,4 +1,4 @@
-import { defineComponent, shallowRef } from 'vue'
+import { defineComponent, reactive, shallowRef } from 'vue'
 import { Send } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,7 +11,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { messageRecords, messageTemplates } from '@/lib/mock-data'
+import { confirmChange, messageRecords, messageTemplates, refreshAfterWrite, saveRecordData } from '@/lib/page-data'
+
+import { apiData } from '@/lib/admin-auth'
+import { TemplateBodyEditor } from './record-dialogs'
 
 type MT = (typeof messageTemplates)[number]
 type MR = (typeof messageRecords)[number]
@@ -30,6 +33,18 @@ const Composer = defineComponent({
   name: "Composer",
   inheritAttrs: false,
   setup() {
+    const form=reactive({targets:'',title:'',content:''})
+    let code=''
+    async function send(reason:string){
+      if(!form.title.trim()||!form.content.trim()||!channelsState.value.length)throw new Error('请填写标题、正文并选择渠道')
+      code ||= 'msg-'+crypto.randomUUID()
+      await apiData('messages','POST',{code,title:form.title.trim(),status:'succeeded',reason,data:{
+        targets:form.targets.trim(),content:form.content.trim(),channels:channelsState.value,
+      }})
+      code=''
+      Object.assign(form,{targets:'',title:'',content:''})
+      await refreshAfterWrite('messages')
+    }
     const channelsState = shallowRef<string[]>(['推送'])
     const setChannels = (next: typeof channelsState.value | ((previous: typeof channelsState.value) => typeof channelsState.value)) => {
       channelsState.value = typeof next === "function" ? next(channelsState.value) : next
@@ -47,7 +62,7 @@ const Composer = defineComponent({
           <CardContent class="flex flex-col gap-4">
             <div class="flex flex-col gap-1.5">
               <Label for="msg-target">接收对象</Label>
-              <Input id="msg-target" placeholder="输入用户编号，多个用逗号分隔；留空发送给全部用户" />
+              <Input id="msg-target" value={form.targets} onValueChange={(v:string)=>{form.targets=v}} placeholder="输入用户编号，多个用逗号分隔；留空发送给全部用户" />
             </div>
             <fieldset class="flex flex-col gap-2">
               <legend class="mb-1.5 text-sm font-medium">发送渠道</legend>
@@ -62,11 +77,11 @@ const Composer = defineComponent({
             </fieldset>
             <div class="flex flex-col gap-1.5">
               <Label for="msg-title">消息标题</Label>
-              <Input id="msg-title" placeholder="例如：还款提醒" />
+              <Input id="msg-title" value={form.title} onValueChange={(v:string)=>{form.title=v}} placeholder="例如：还款提醒" />
             </div>
             <div class="flex flex-col gap-1.5">
               <Label for="msg-body">消息内容</Label>
-              <Textarea id="msg-body" rows={4} placeholder="支持变量：{userName} {amount} {dueDate}" />
+              <Textarea id="msg-body" value={form.content} onValueChange={(v:string)=>{form.content=v}} rows={4} placeholder="支持变量：{userName} {amount} {dueDate}" />
             </div>
             <div>
               <ActionDialog
@@ -75,8 +90,8 @@ const Composer = defineComponent({
                     <Send data-icon="inline-start" /> 发送
                   </Button>
                 }
-                title="确认发送消息"
-                description={`将通过 ${channels.join(' / ') || '—'} 发送，发送后可在发送记录中查看结果。`}
+                title="确认模拟发送消息" requireReason onConfirm={send}
+                description={`将通过 ${channels.join(' / ') || '—'} 生成模拟发送记录。`}
               />
             </div>
           </CardContent>
@@ -91,9 +106,6 @@ export const MessagesModule = defineComponent({
   inheritAttrs: false,
   setup() {
     const templatesState = shallowRef(messageTemplates)
-    const setTemplates = (next: typeof templatesState.value | ((previous: typeof templatesState.value) => typeof templatesState.value)) => {
-      templatesState.value = typeof next === "function" ? next(templatesState.value) : next
-    }
 
     return () => {
       const templates = templatesState.value
@@ -110,7 +122,7 @@ export const MessagesModule = defineComponent({
             <Switch
               checked={r.status === '已启用'}
               aria-label={`启用模板 ${r.name}`}
-              onCheckedChange={(v: boolean) => setTemplates((p) => p.map((x) => (x.id === r.id ? { ...x, status: v ? '已启用' : '已停用' } : x)))}
+              onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('message-templates',r.id,{},reason,undefined,v?'active':'disabled'))}
             />
           ),
         },
@@ -118,11 +130,7 @@ export const MessagesModule = defineComponent({
           key: 'actions',
           header: '操作',
           className: 'text-right',
-          render: () => (
-            <Button variant="link" size="sm" class="h-auto p-0">
-              编辑
-            </Button>
-          ),
+          render: (r) => <TemplateBodyEditor resource="message-templates" code={r.id} title="编辑消息模板" />,
         },
       ]
       return (
