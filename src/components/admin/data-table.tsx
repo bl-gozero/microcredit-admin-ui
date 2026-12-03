@@ -10,7 +10,7 @@ export type Column<T> = {
   render?: (row: T) => VNodeChild
 }
 
-export type Filter = { key: string; label: string; options: readonly string[] }
+export type Filter = { key: string; label: string; options: readonly (string | {value:string;label:string})[] }
 
 const ALL = '__all__'
 
@@ -36,6 +36,8 @@ export const DataTable = defineComponent({
   data,
   rowKey,
   searchKeys = [],
+  exactSearchKeys = [],
+  numericSearchKey,
   searchPlaceholder = '搜索',
   filters = [],
   pageSize = 10,
@@ -47,6 +49,8 @@ export const DataTable = defineComponent({
   data: T[]
   rowKey: keyof T
   searchKeys?: (keyof T)[]
+  exactSearchKeys?: (keyof T)[]
+  numericSearchKey?: keyof T
   searchPlaceholder?: string
   filters?: Filter[]
   pageSize?: number
@@ -61,7 +65,13 @@ export const DataTable = defineComponent({
       const filtered = (() => {
         const q = query.trim().toLowerCase()
         return data.filter((row) => {
-          if (q && !searchKeys.some((k) => String(row[k] ?? '').toLowerCase().includes(q))) return false
+          if (q) {
+            const matches = numericSearchKey && /^\d+$/.test(q)
+              ? String(row[numericSearchKey]) === q
+              : exactSearchKeys.some((k) => String(row[k] ?? '').toLowerCase() === q) ||
+                searchKeys.some((k) => String(row[k] ?? '').toLowerCase().includes(q))
+            if (!matches) return false
+          }
           return Object.entries(filterValues).every(([k, v]) => !v || v === ALL || String(row[k]) === v)
         })
       })()
@@ -90,7 +100,7 @@ export const DataTable = defineComponent({
         <section class="admin-data-table min-w-0 overflow-hidden rounded-xl border bg-card">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b p-4">
             <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              {searchKeys.length > 0 ? (
+              {searchKeys.length > 0 || exactSearchKeys.length > 0 || numericSearchKey ? (
                 <div class="w-full sm:w-64">
                   <ElInput
                     modelValue={query}
@@ -114,7 +124,10 @@ export const DataTable = defineComponent({
                     } }}
                   >
                     <ElOption value={ALL} label={`${filter.label}：全部`} />
-                    {filter.options.map(option => <ElOption key={option} value={option} label={`${filter.label}：${option}`} />)}
+                    {filter.options.map(option => {
+                      const {value,label}=typeof option==='string'?{value:option,label:option}:option
+                      return <ElOption key={value} value={value} label={`${filter.label}：${label}`} />
+                    })}
                   </ElSelect>
                 </div>
               ))}

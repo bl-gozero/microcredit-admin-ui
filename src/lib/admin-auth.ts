@@ -12,6 +12,11 @@ interface Captcha {
 }
 
 export const adminAccount = shallowRef<AdminAccount | null>(null)
+export type PageGrant = { read: boolean; write: boolean }
+export const pageGrants = shallowRef<Record<string, PageGrant>>({})
+export const pageKey = (path:string) => '/'+(path.split('/')[1]??'')
+export const canViewPage = (path:string) => adminAccount.value?.username==='admin' || pageGrants.value[pageKey(path)]?.read===true
+export const canOperatePage = (path=window.location.pathname) => adminAccount.value?.username==='admin' || pageGrants.value[pageKey(path)]?.write===true
 let sessionCheck: Promise<boolean> | undefined
 
 function adminRequest(path: string, payload?: object) {
@@ -55,10 +60,17 @@ export function checkAdminSession() {
       }
       if (me.status === 401 || me.status === 403) {
         adminAccount.value = null
+        pageGrants.value = {}
         return false
       }
       if (!me.ok) throw await responseError(me, '无法检查登录状态')
       adminAccount.value = await me.json()
+      if(adminAccount.value?.username!=='admin'){
+        pageGrants.value = {}
+        const grants=await adminRequest('my-pages')
+        if(!grants.ok)throw await responseError(grants,'无法读取页面权限')
+        pageGrants.value=await grants.json()
+      }
       return true
     })().finally(() => { sessionCheck = undefined })
   }
@@ -80,4 +92,5 @@ export async function logoutAdmin() {
   const response = await adminRequest('logout', {})
   if (!response.ok) throw await responseError(response, '退出登录失败')
   adminAccount.value = null
+  pageGrants.value = {}
 }

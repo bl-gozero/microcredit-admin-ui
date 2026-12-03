@@ -1,11 +1,13 @@
-import { defineComponent, shallowRef } from 'vue'
+import { defineComponent, reactive, shallowRef } from 'vue'
+import { canOperatePage } from '@/lib/admin-auth'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { confirmChange, riskRules, riskWarnings, runRecordAction, saveRecordData } from '@/lib/page-data'
+import { confirmChange, riskRules, riskWarnings, runRecordAction, setRiskRuleStatus } from '@/lib/page-data'
+import { RiskRuleDialog } from './risk-rule-dialog'
 
 type Rule = (typeof riskRules)[number]
 type Warning = (typeof riskWarnings)[number]
@@ -16,6 +18,18 @@ export const RiskModule = defineComponent({
   setup() {
     const rulesState = shallowRef(riskRules)
     const warningsState = shallowRef(riskWarnings)
+    const pendingStatus = reactive(new Set<number>())
+
+    async function changeStatus(event:MouseEvent, rule:Rule) {
+      event.preventDefault()
+      if (!canOperatePage() || pendingStatus.has(rule.recordId)) return
+      pendingStatus.add(rule.recordId)
+      try {
+        await confirmChange(reason=>setRiskRuleStatus(rule.recordId,!rule.enabled,reason))
+      } finally {
+        pendingStatus.delete(rule.recordId)
+      }
+    }
 
     return () => {
       const rules = rulesState.value
@@ -33,11 +47,21 @@ export const RiskModule = defineComponent({
           render: (r) => (
             <Switch
               checked={r.enabled}
+              disabled={!canOperatePage() || pendingStatus.has(r.recordId)}
               aria-label={`启用规则 ${r.name}`}
-              onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('risk',r.id,{},reason,undefined,v?'active':'disabled'))}
+              onClick={(event:MouseEvent)=>changeStatus(event,r)}
             />
           ),
         },
+        ...(canOperatePage()?[{
+          key:'actions',header:'操作',className:'text-right',
+          render:(r:Rule)=><div class="flex justify-end gap-3">
+            <RiskRuleDialog rule={r}/>
+            <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">删除</Button>}
+              title={`删除规则「${r.name}」`} description="删除后规则将从列表隐藏，历史预警和审计记录仍可查询。"
+              requireReason destructive confirmLabel="确认删除" onConfirm={(reason:string)=>runRecordAction('risk',r.recordId,'archive',reason)}/>
+          </div>,
+        }]:[]),
       ]
 
       const warnCols: Column<Warning>[] = [
@@ -91,7 +115,7 @@ export const RiskModule = defineComponent({
             <TabsTrigger value="warnings">风险预警 / 人工复核</TabsTrigger>
           </TabsList>
           <TabsContent value="rules">
-            <DataTable columns={ruleCols} data={rules} rowKey="id" exportName="风险规则" />
+            <DataTable columns={ruleCols} data={rules} rowKey="id" exportName="风险规则" numericSearchKey="id" searchKeys={['name']} toolbar={canOperatePage()?<RiskRuleDialog/>:undefined} />
           </TabsContent>
           <TabsContent value="warnings">
             <DataTable
@@ -99,6 +123,7 @@ export const RiskModule = defineComponent({
               data={warnings}
               rowKey="id"
               exportName="风险预警"
+              numericSearchKey="id"
               searchKeys={['id', 'userId']}
               filters={[
                 { key: 'level', label: '等级', options: ['高', '中', '低'] },

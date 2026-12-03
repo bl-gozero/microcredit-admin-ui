@@ -1,11 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { checkAdminSession } from '@/lib/admin-auth'
+import { canViewPage, checkAdminSession } from '@/lib/admin-auth'
+import { navItems } from '@/lib/nav'
 import { loadPageData } from '@/lib/page-data'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/login', name: 'admin-login', component: () => import('@/views/AdminLoginView') },
+    { path: '/forbidden', name: 'forbidden', component: () => <main class="p-6" role="alert">当前角色无权访问此页面。</main> },
     { path: '/', component: () => import('@/views/DashboardView') },
     { path: '/applications', component: () => import('@/views/ApplicationsView') },
     { path: '/bills', component: () => import('@/views/BillsView') },
@@ -33,6 +35,11 @@ router.beforeEach(async (to) => {
   if (to.name === 'admin-login') return true
   try {
     if (await checkAdminSession()) {
+      if (to.name==='forbidden') return true
+      if (!canViewPage(to.path)) {
+        if (to.path === '/') return navItems.find(item=>canViewPage(item.href))?.href ?? {name:'forbidden'}
+        return { name:'forbidden' }
+      }
       await loadPageData(to.path)
       return true
     }

@@ -5,17 +5,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { currencyDigits, loadProduct, saveProductProfile } from '@/lib/page-data'
+import { ProductDays, ProductOption, productOptions, validProductDays } from './product-fields'
 
 const fields = [
-  ['name','产品名称',160], ['type','产品类型',80], ['min','最低借款金额',20],
-  ['max','最高借款金额',20], ['sort','展示排序',10], ['region','适用国家 / 地区',120],
+  ['name','产品名称',160], ['min','最低借款金额',20],
+  ['max','最高借款金额',20], ['sort','展示排序',10],
 ] as const
 
 export const ProductEditDialog = defineComponent({
   props: { code: { type: String, required: true } },
   emits: { close: () => true },
   setup(props,{emit}) {
-    const form=ref({name:'',type:'',min:'',max:'',sort:'0',region:'',description:'',reason:''})
+    const form=ref({name:'',type:'',min:'',max:'',sort:'0',region:'',description:'',reason:'',termDays:'7',repayment:'到期一次性还款'})
     const currency=ref('')
     const digits=ref(2)
     const id=ref(0)
@@ -41,6 +42,7 @@ export const ProductEditDialog = defineComponent({
         form.value={
           name:row.title,type:String(values.type??'现金贷'),min:amount(values.min),max:amount(values.max),
           sort:String(values.sort??0),region:String(values.region??''),description:String(values.description??''),reason:'',
+          termDays:String(values.termDays??7),repayment:String(values.repayment||'到期一次性还款'),
         }
         id.value=row.id
       } catch(e) {
@@ -62,10 +64,11 @@ export const ProductEditDialog = defineComponent({
         error.value=`请输入有效金额（最多 ${digits.value} 位小数），最低金额不能高于最高金额`;return
       }
       if(!/^\d+$/.test(sort)||Number(sort)>2147483647){error.value='排序须为非负整数';return}
+      if(!validProductDays(input.termDays)){error.value='借款期限须为 1–365 天';return}
       saving.value=true
       error.value=''
       try {
-        await saveProductProfile(id.value,{...input,sort:Number(sort)})
+        await saveProductProfile(id.value,{...input,sort:Number(sort),termDays:Number(input.termDays)})
         emit('close')
       } catch(e) { error.value=e instanceof Error?e.message:'保存失败，请重试' }
       finally {saving.value=false}
@@ -80,7 +83,7 @@ export const ProductEditDialog = defineComponent({
         {error.value&&<p role="alert" class="text-sm text-destructive">{error.value}</p>}
         {loading.value?<p role="status">正在加载产品资料</p>:id.value?<form class="flex flex-col gap-4" onSubmit={save}>
           <div class="grid gap-3 sm:grid-cols-2">
-            {([['code','产品编号',props.code],['currency','币种',currency.value],['term','借款期限','7 天'],['repayment','还款方式','到期一次性还款']] as const)
+            {([['code','产品编号',props.code],['currency','币种',currency.value]] as const)
               .map(([key,label,value])=><div key={key} class="flex flex-col gap-1.5">
                 <Label for={'edit-product-'+key}>{label}</Label><Input id={'edit-product-'+key} value={value} readonly />
               </div>)}
@@ -90,6 +93,10 @@ export const ProductEditDialog = defineComponent({
                 inputmode={key==='min'||key==='max'?'decimal':key==='sort'?'numeric':undefined}
                 onValueChange={(value:string)=>{form.value[key]=value}} />
             </div>)}
+            <ProductDays id="edit-product-term" value={form.value.termDays} disabled={saving.value} onChange={v=>{form.value.termDays=v}} />
+            <ProductOption id="edit-product-type" label="产品类型" value={form.value.type} options={productOptions.type} disabled={saving.value} onChange={v=>{form.value.type=v}} />
+            <ProductOption id="edit-product-repayment" label="还款方式" value={form.value.repayment} options={productOptions.repayment} disabled={saving.value} onChange={v=>{form.value.repayment=v}} />
+            <ProductOption id="edit-product-region" label="适用国家／地区" value={form.value.region} options={productOptions.region} optional disabled={saving.value} onChange={v=>{form.value.region=v}} />
           </div>
           <div class="flex flex-col gap-1.5">
             <Label for="edit-product-description">产品描述 / 申请条件</Label>

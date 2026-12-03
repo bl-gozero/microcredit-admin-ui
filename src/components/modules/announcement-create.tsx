@@ -23,7 +23,6 @@ export const AnnouncementCreate = defineComponent({
     const saving=ref(false)
     const error=ref('')
     const fieldId=useId()
-    let code=''
     function setOpen(value:boolean) {
       if(saving.value||(value&&props.disabled))return
       if(value&&props.notice) {
@@ -31,7 +30,7 @@ export const AnnouncementCreate = defineComponent({
         form.value={title,type,content:announcementBody(id),reason:''}
       }
       open.value=value
-      if(!value){form.value=blank();error.value='';code=''}
+      if(!value){form.value=blank();error.value=''}
     }
     async function save(event:Event) {
       event.preventDefault()
@@ -48,8 +47,7 @@ export const AnnouncementCreate = defineComponent({
         if(props.notice) {
           await editAnnouncement(props.notice.id,payload)
         } else {
-          code ||= 'ann-'+globalThis.crypto.randomUUID()
-          await apiData('operations','POST',{...payload,code,status:'draft'})
+          await apiData('operations','POST',{...payload,status:'draft'})
         }
       } catch(e) {
         error.value=e instanceof Error?e.message:'无法保存公告，请重试'

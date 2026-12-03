@@ -13,7 +13,7 @@ import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
 import { confirmChange, messageRecords, messageTemplates, refreshAfterWrite, saveRecordData } from '@/lib/page-data'
 
-import { apiData } from '@/lib/admin-auth'
+import { apiData, canOperatePage } from '@/lib/admin-auth'
 import { TemplateBodyEditor } from './record-dialogs'
 
 type MT = (typeof messageTemplates)[number]
@@ -34,14 +34,11 @@ const Composer = defineComponent({
   inheritAttrs: false,
   setup() {
     const form=reactive({targets:'',title:'',content:''})
-    let code=''
     async function send(reason:string){
       if(!form.title.trim()||!form.content.trim()||!channelsState.value.length)throw new Error('请填写标题、正文并选择渠道')
-      code ||= 'msg-'+crypto.randomUUID()
-      await apiData('messages','POST',{code,title:form.title.trim(),status:'succeeded',reason,data:{
+      await apiData('messages','POST',{title:form.title.trim(),status:'succeeded',reason,data:{
         targets:form.targets.trim(),content:form.content.trim(),channels:channelsState.value,
       }})
-      code=''
       Object.assign(form,{targets:'',title:'',content:''})
       await refreshAfterWrite('messages')
     }
@@ -121,6 +118,7 @@ export const MessagesModule = defineComponent({
           render: (r) => (
             <Switch
               checked={r.status === '已启用'}
+              disabled={!canOperatePage()}
               aria-label={`启用模板 ${r.name}`}
               onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('message-templates',r.id,{},reason,undefined,v?'active':'disabled'))}
             />
@@ -141,7 +139,7 @@ export const MessagesModule = defineComponent({
             <TabsTrigger value="records">发送记录</TabsTrigger>
           </TabsList>
           <TabsContent value="templates">
-            <DataTable columns={tplCols} data={templates} rowKey="id" />
+            <DataTable columns={tplCols} data={templates} rowKey="id" numericSearchKey="id" searchKeys={['name']} />
           </TabsContent>
           <TabsContent value="send">
             <Composer />
@@ -152,6 +150,7 @@ export const MessagesModule = defineComponent({
               data={messageRecords}
               rowKey="id"
               exportName="发送记录"
+              numericSearchKey="id"
               searchKeys={['id', 'userId']}
               filters={[
                 { key: 'channel', label: '渠道', options: ['短信', '推送', '邮件'] },

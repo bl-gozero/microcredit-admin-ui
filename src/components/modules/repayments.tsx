@@ -21,7 +21,7 @@ export const RepaymentsModule = defineComponent({
       const rows = rowsState.value
 
       const base: Column<R>[] = [
-        { key: 'id', header: '还款编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
+        { key: 'id', header: '还款／申请编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
         { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'due', header: '应还金额', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.due)}</span> },
@@ -59,7 +59,7 @@ export const RepaymentsModule = defineComponent({
                 description="将通过演练流程确认还款，并更新账单和流水。"
                 requireReason
                 reasonLabel="核对说明"
-                onConfirm={(reason:string) => runLinkedLoanAction(r.id.startsWith('funded-')?'applications':'repayments', r.id.replace(/^funded-/,''), 'simulate-repay', reason)}
+                onConfirm={(reason:string) => runLinkedLoanAction('repayments',r.applicationId,'simulate-repay',reason)}
               />
               <RecordPreview label="发起退款" title="退款不可用" value="当前演练流程没有可用的原路退款接口。" />
             </div>
@@ -83,7 +83,7 @@ export const RepaymentsModule = defineComponent({
               data={rows}
               rowKey="id"
               exportName="还款记录"
-              searchKeys={['id', 'userId', 'loanId', 'txId']}
+              exactSearchKeys={['id', 'txId']} numericSearchKey="userId"
               filters={[
                 { key: 'status', label: '状态', options: ['待还款', '处理中', '已还款', '还款失败', '已逾期', '已退款'] },
                 { key: 'method', label: '方式', options: ['GCash', 'Maya', '7-Eleven', '银行转账'] },
@@ -91,10 +91,10 @@ export const RepaymentsModule = defineComponent({
             />
           </TabsContent>
           <TabsContent value="early">
-            <DataTable columns={base} data={early} rowKey="id" exportName="提前还款" />
+            <DataTable columns={base} data={early} rowKey="id" exportName="提前还款" exactSearchKeys={['id']} numericSearchKey="userId" />
           </TabsContent>
           <TabsContent value="anomaly">
-            <DataTable columns={anomalyCols} data={anomalies} rowKey="id" />
+            <DataTable columns={anomalyCols} data={anomalies} rowKey="id" exactSearchKeys={['id']} numericSearchKey="userId" />
           </TabsContent>
         </Tabs>
       )

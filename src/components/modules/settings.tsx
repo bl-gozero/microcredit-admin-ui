@@ -1,3 +1,4 @@
+import { canOperatePage } from '@/lib/admin-auth'
 import { defineComponent, reactive, ref, shallowRef } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -74,7 +75,7 @@ export const SettingsModule = defineComponent({
         {
           key: 'enabled',
           header: '开放',
-          render: (r) => <Switch checked={r.enabled} aria-label={`开放 ${r.name}`} onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('regions',r.code,{},reason,undefined,v?'active':'disabled'))} />,
+          render: (r) => <Switch disabled={!canOperatePage()} checked={r.enabled} aria-label={`开放 ${r.name}`} onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('regions',r.code,{},reason,undefined,v?'active':'disabled'))} />,
         },
       ]
 
@@ -88,7 +89,7 @@ export const SettingsModule = defineComponent({
         {
           key: 'enabled',
           header: '启用',
-          render: (r) => <Switch checked={r.enabled} aria-label={`启用 ${r.name}`} onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('settings',r.code,{},reason,undefined,v?'active':'disabled'))} />,
+          render: (r) => <Switch disabled={!canOperatePage()} checked={r.enabled} aria-label={`启用 ${r.name}`} onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('settings',r.code,{},reason,undefined,v?'active':'disabled'))} />,
         },
       ]
 
@@ -121,7 +122,7 @@ export const SettingsModule = defineComponent({
                 </div>
               </CardContent>
               <CardFooter class="justify-end">
-                <Button disabled={saving.value} onClick={save}>保存配置</Button>
+                <Button disabled={saving.value||!canOperatePage()} onClick={save}>保存配置</Button>
               </CardFooter>
             </Card>
           </TabsContent>

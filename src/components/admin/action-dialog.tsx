@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { canOperatePage } from '@/lib/admin-auth'
 
 export const ActionDialog = defineComponent({
   name: "ActionDialog",
@@ -121,6 +122,6 @@ export const ActionDialog = defineComponent({
         </Dialog>
       )
     }
-    return () => render({ ...attrs, children: slots.default?.() } as never)
+    return () => canOperatePage() ? render({ ...attrs, children: slots.default?.() } as never) : null
   },
 })

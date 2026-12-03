@@ -8,7 +8,7 @@ import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
 import { AnnouncementCreate, announcementTypes } from '@/components/modules/announcement-create'
-import { announcementBody, announcements, channelStats, publishAnnouncement, reloadResource, runRecordAction } from '@/lib/page-data'
+import { announcementBody, announcements, channelStats, publishAnnouncement, reloadResource, withdrawAnnouncement } from '@/lib/page-data'
 import { num } from '@/lib/format'
 import { apiData } from '@/lib/admin-auth'
 
@@ -34,7 +34,7 @@ const announcementColumns = (publish:(code:string,reason:string)=>Promise<void>,
         {r.status === '已发布' ? (
           canEdit() && <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">撤回</Button>}
             title={`撤回公告「${r.title}」`} requireReason destructive
-            onConfirm={(reason:string)=>runRecordAction('operations',r.id,'withdraw',reason)} />
+            onConfirm={(reason:string)=>withdrawAnnouncement(r.id,reason)} />
         ) : ['草稿','待发布'].includes(r.status) ? (
           <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0" disabled={refreshing()}>发布</Button>}
             title={`发布公告「${r.title}」`} requireReason reasonLabel="发布原因" confirmLabel="确认发布"
@@ -104,10 +104,10 @@ export const OperationsModule = defineComponent({
               <TabsTrigger value="announcements">公告管理</TabsTrigger>
               <TabsTrigger value="promotion">推广统计</TabsTrigger>
             </TabsList>
-            <AnnouncementCreate disabled={refreshing.value} onSaved={()=>{
+            {canEdit.value&&<AnnouncementCreate disabled={refreshing.value} onSaved={()=>{
               ElMessage.success('草稿已保存')
               void refresh()
-            }} />
+            }} />}
           </div>
           {refreshFailed.value&&<div role="alert" class="flex items-center gap-2 text-sm">
             <span>公告操作已完成，列表刷新失败。</span>
@@ -118,6 +118,9 @@ export const OperationsModule = defineComponent({
               columns={annCols}
               data={announcements}
               rowKey="id"
+              searchKeys={['title']}
+              numericSearchKey="id"
+              searchPlaceholder="公告编号 / 标题"
               filters={[
                 { key: 'type', label: '类型', options: announcementTypes },
                 { key: 'status', label: '状态', options: ['草稿', '待发布', '已发布'] },

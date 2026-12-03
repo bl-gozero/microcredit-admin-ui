@@ -1,11 +1,12 @@
-import { defineComponent } from 'vue'
+import { defineComponent, onMounted, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { FlowSteps } from '@/components/admin/flow-steps'
-import { InfoGrid, Notice, StatusBadge } from '@/components/admin/shared'
-import { APPLICATION_FLOW, applications, applicationFees } from '@/lib/page-data'
+import { InfoGrid, StatusBadge } from '@/components/admin/shared'
+import { APPLICATION_FLOW, applications, applicationFees, products } from '@/lib/page-data'
 import { money } from '@/lib/format'
+import { apiData } from '@/lib/admin-auth'
 
 type A = (typeof applications)[number]
 
@@ -14,8 +15,43 @@ function stepIndex(status: string) {
   if (index >= 0) return index
   if (status === '待补充资料') return 1
   if (status === '审核未通过') return 2
+  if (status === '已签署') return 3
+  if (status === '放款失败') return 5
+  if (status === '已结清') return APPLICATION_FLOW.length - 1
   return 0
 }
+
+type Review = {status:string;reviewer:string;reason:string;reviewedAt:string}
+
+const ApplicationReview = defineComponent({
+  props:{id:{type:Number,required:true}},
+  setup(props){
+    const review=ref<Review|null>(null)
+    const error=ref('')
+    const loading=ref(false)
+    async function load(){
+      error.value=''
+      loading.value=true
+      try {
+        review.value=(await apiData<{review:Review|null}>(`applications/${props.id}/review`)).review
+      } catch(e) {
+        error.value=e instanceof Error?e.message:'无法加载审核记录'
+      } finally {loading.value=false}
+    }
+    onMounted(load)
+    return ()=><section class="flex flex-col gap-2">
+      <h3 class="text-sm font-semibold">审核记录</h3>
+      {loading.value?<p role="status" class="text-sm text-muted-foreground">正在加载审核记录</p>
+        :error.value?<div role="alert" class="text-sm">{error.value} <Button variant="link" onClick={load}>重试</Button></div>
+        :review.value?<InfoGrid items={[
+          {label:'审核结论',value:<StatusBadge status={review.value.status==='approved'?'审核通过':'审核未通过'}/>},
+          {label:'审核人',value:review.value.reviewer||'—'},
+          {label:'审核时间',value:new Date(review.value.reviewedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})},
+          {label:'审核原因',value:<span class="whitespace-pre-wrap">{review.value.reason||'—'}</span>},
+        ]}/>:<p class="text-sm text-muted-foreground">暂无审核记录</p>}
+    </section>
+  },
+})
 
 const DetailSheet = defineComponent({
   name: "DetailSheet",
@@ -35,8 +71,6 @@ const DetailSheet = defineComponent({
             </SheetHeader>
             <div class="flex flex-col gap-5 px-4 pb-6">
               <FlowSteps steps={APPLICATION_FLOW} current={stepIndex(row.status)} failed={row.status === '审核未通过'} />
-              {row.status === '审核未通过' ? <Notice tone="danger">审核未通过：设备评估额度不满足申请金额或命中风险规则。</Notice> : null}
-              {row.status === '待补充资料' ? <Notice tone="warning">已通知用户补充资料，等待用户重新提交。</Notice> : null}
               <section class="flex flex-col gap-2">
                 <h3 class="text-sm font-semibold">申请信息</h3>
                 <InfoGrid
@@ -48,14 +82,14 @@ const DetailSheet = defineComponent({
                   ]}
                 />
               </section>
+              <ApplicationReview id={row.recordId} />
               <section class="flex flex-col gap-2">
                 <h3 class="text-sm font-semibold">设备与额度评估</h3>
                 <InfoGrid
                   items={[
                     { label: '申请设备', value: row.device },
                     { label: '型号库评估额度', value: money(row.assessedLimit) },
-                    { label: '评估结果', value: <StatusBadge status={row.result === '—' ? '待评估' : row.result} /> },
-                    { label: '谷歌账户授权', value: stepIndex(row.status) > 4 ? '已授权' : '未授权' },
+                    { label: '谷歌账户授权', value: stepIndex(row.status) >= 4 ? '已授权' : '未授权' },
                   ]}
                 />
               </section>
@@ -89,7 +123,6 @@ const columns: Column<A>[] = [
   { key: 'term', header: '期限' },
   { key: 'appliedAt', header: '申请时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.appliedAt}</span> },
   { key: 'status', header: '申请状态', render: (r) => <StatusBadge status={r.status} /> },
-  { key: 'result', header: '审核结果' },
   { key: 'actions', header: '操作', className: 'text-right', render: (r) => <DetailSheet row={r} /> },
 ]
 
@@ -98,13 +131,17 @@ export const ApplicationsModule = defineComponent({
   inheritAttrs: false,
   setup() {
     return () => {
+      const options = new Map(applications.filter(row=>row.productId).map(row=>[row.productId,row.product]))
+      products.forEach(product=>options.set(product.id,product.id+'-'+product.name))
       return (
         <DataTable
           columns={columns}
           data={applications}
           rowKey="id"
           exportName="贷款申请"
-          searchKeys={['id', 'userId', 'userName']}
+          numericSearchKey="userId"
+          exactSearchKeys={['id']}
+          searchKeys={['userName']}
           searchPlaceholder="申请编号 / 用户编号 / 姓名"
           filters={[
             {
@@ -112,7 +149,7 @@ export const ApplicationsModule = defineComponent({
               label: '状态',
               options: ['已提交', '审核中', '待补充资料', '审核通过', '审核未通过', '待签署合同', '谷歌授权', '放款处理中', '放款成功', '已取消'],
             },
-            { key: 'product', label: '产品', options: ['7天极速贷', '新客专享贷', '复借提额贷'] },
+            { key: 'productId', label: '产品', options: [...options].map(([value,label])=>({value,label})) },
           ]}
         />
       )

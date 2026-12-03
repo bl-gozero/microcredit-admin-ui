@@ -176,7 +176,7 @@ export const FinanceModule = defineComponent({
                 data={transactions}
                 rowKey="id"
                 exportName="资金流水"
-                searchKeys={['id', 'bizId', 'userId']}
+                numericSearchKey="id" searchKeys={['id', 'bizId', 'userId']}
                 filters={[
                   { key: 'type', label: '类型', options: ['贷款放款', '用户还款', '提前还款', '退款', '支付手续费'] },
                   { key: 'status', label: '状态', options: ['成功', '处理中', '失败'] },

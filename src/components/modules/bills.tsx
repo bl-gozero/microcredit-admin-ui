@@ -13,7 +13,7 @@ const BillDetail = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs }) {
     function render({ row }: { row: B }) {
-      const {service,audit}=billFees(row.id)
+      const {service,audit,days}=billFees(row.id)
       return (
         <Sheet>
           <SheetTrigger render={<Button variant="link" size="sm" class="h-auto p-0" />}>账单详情</SheetTrigger>
@@ -30,6 +30,7 @@ const BillDetail = defineComponent({
                 <InfoGrid
                   items={[
                     { label: '期数', value: row.period },
+                    { label: '借款期限', value: days+' 天' },
                     { label: '还款方式', value: '到期一次性还款' },
                     { label: '到期日期', value: row.dueDate },
                     { label: '账单状态', value: <StatusBadge status={row.status} /> },
@@ -83,7 +84,7 @@ export const BillsModule = defineComponent({
           data={bills}
           rowKey="id"
           exportName="账单列表"
-          searchKeys={['id', 'userId', 'loanId']}
+          numericSearchKey="id" searchKeys={['id', 'userId', 'loanId']}
           filters={[{ key: 'status', label: '状态', options: ['待还款', '部分还款', '已结清', '已逾期'] }]}
         />
       )

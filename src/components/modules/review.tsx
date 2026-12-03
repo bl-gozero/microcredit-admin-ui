@@ -1,3 +1,4 @@
+import { canOperatePage } from '@/lib/admin-auth'
 import { defineComponent, shallowRef } from 'vue'
 import { Smartphone } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
@@ -8,7 +9,6 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { Notice, StatusBadge } from '@/components/admin/shared'
-import { adminAccount } from '@/lib/admin-auth'
 import { phoneModels, reloadResource } from '@/lib/page-data'
 import { PhoneModelCreate } from '@/components/modules/phone-model-create'
 import { money } from '@/lib/format'
@@ -29,7 +29,7 @@ const Simulator = defineComponent({
     }
 
     function render({ models }: { models: PM[] }) {
-      const modelId = modelIdState.value
+      const modelId = models.some(x=>x.id===modelIdState.value) ? modelIdState.value : models[0]?.id ?? ''
       const amount = amountState.value
       const m = models.find((x) => x.id === modelId)
       const pass = m?.status === '已启用' && amount <= m.limit
@@ -47,7 +47,7 @@ const Simulator = defineComponent({
               <select id="sim-model" value={modelId} onChange={(e: Event) => setModelId((e.target as HTMLInputElement).value)} class="h-9 rounded-md border bg-background px-2 text-sm">
                 {models.map((x) => (
                   <option key={x.id} value={x.id}>
-                    {x.brand} {x.model}（{x.storage}）
+                    {[x.brand,x.model].filter(value=>value&&value!=='—').join(' ')}{x.storage&&x.storage!=='—'?`（${x.storage}）`:''}
                   </option>
                 ))}
               </select>
@@ -104,7 +104,6 @@ export const ReviewModule = defineComponent({
       const brands = (() => [...new Set(phoneModels.map((p) => p.brand))])()
 
       const columns: Column<PM>[] = [
-        { key: 'id', header: '型号编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'brand', header: '品牌' },
         { key: 'model', header: '型号', render: (r) => <span class="font-medium">{r.model}</span> },
         { key: 'year', header: '上市年份' },
@@ -119,7 +118,7 @@ export const ReviewModule = defineComponent({
             <Switch
               checked={r.status === '已启用'}
               aria-label={`启用型号 ${r.model}`}
-              onCheckedChange={(v: boolean) => setRows((p) => p.map((x) => (x.id === r.id ? { ...x, status: v ? '已启用' : '已停用' } : x)))}
+              disabled={!canOperatePage()} onCheckedChange={(v: boolean) => setRows((p) => p.map((x) => (x.id === r.id ? { ...x, status: v ? '已启用' : '已停用' } : x)))}
             />
           ),
         },
@@ -132,7 +131,7 @@ export const ReviewModule = defineComponent({
               <TabsTrigger value="models">手机型号库</TabsTrigger>
               <TabsTrigger value="simulate">额度评估模拟</TabsTrigger>
             </TabsList>
-            {adminAccount.value?.username==='admin'&&<PhoneModelCreate disabled={refreshing.value} onCreated={()=>{
+            {canOperatePage()&&<PhoneModelCreate disabled={refreshing.value} onCreated={()=>{
               ElMessage.success('型号已保存')
               void refreshModels()
             }} />}

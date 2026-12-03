@@ -27,6 +27,7 @@ export const OverdueModule = defineComponent({
       const rows = rowsState.value
 
       const columns: Column<O>[] = [
+        { key: 'id', header: '账单编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
         { key: 'userName', header: '用户名称' },
         { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
@@ -81,9 +82,9 @@ export const OverdueModule = defineComponent({
           <DataTable
             columns={columns}
             data={rows}
-            rowKey="loanId"
+            rowKey="id"
             exportName="逾期列表"
-            searchKeys={['userId', 'userName', 'loanId']}
+            numericSearchKey="id" searchKeys={['userId', 'userName', 'loanId']}
             filters={[
               { key: 'level', label: '等级', options: ['逾期初期', '逾期中期', '封顶'] },
               { key: 'status', label: '状态', options: ['待处理', '已提醒', '已锁机', '协商中'] },

@@ -1,6 +1,6 @@
 import { h, reactive, shallowReactive } from 'vue'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
-import { adminAccount, apiData } from './admin-auth'
+import { adminAccount, apiData, canViewPage } from './admin-auth'
 import type * as Shapes from './mock-data'
 
 interface Row {
@@ -27,11 +27,14 @@ type Keys = {
   [K in keyof Fixture]: Fixture[K] extends unknown[] ? K : never
 }[keyof Fixture]
 const empty = <K extends Keys>() => shallowReactive([]) as Fixture[K]
-export const products = empty<'products'>(), applications = empty<'applications'>(), users = empty<'users'>()
+export const products = empty<'products'>(), users = empty<'users'>()
+export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'>&{productId:string;recordId:number})[]>([])
 export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'faceScore'|'status'> & {
   faceScore: number | null; status: string; state: string; reason: string; reviewedAt: string
 })[]>([]), contracts = empty<'contracts'>(), contractTemplates = empty<'contractTemplates'>()
-export const disbursements = empty<'disbursements'>(), repayments = empty<'repayments'>(), bills = empty<'bills'>()
+export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null})[]>([])
+export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null})[]>([])
+export const bills = empty<'bills'>()
 export const overdueLoans = shallowReactive<(Fixture['overdueLoans'][number]&{id:string})[]>([]), transactions = empty<'transactions'>(), reconAnomalies = empty<'reconAnomalies'>()
 export const messageTemplates = empty<'messageTemplates'>(), messageRecords = empty<'messageRecords'>(), tickets = empty<'tickets'>()
 export const announcements = empty<'announcements'>(), channelStats = empty<'channelStats'>(), admins = empty<'admins'>()
@@ -39,7 +42,8 @@ export const roles = shallowReactive<(Fixture['roles'][number]&{id:string})[]>([
 export const operationLogs = shallowReactive<(Fixture['operationLogs'][number] & {
   businessId: string; beforeSnapshot: unknown; afterSnapshot: unknown
 })[]>([])
-export const riskRules = empty<'riskRules'>(), riskWarnings = empty<'riskWarnings'>(), phoneModels = empty<'phoneModels'>()
+export const riskRules = shallowReactive<(Fixture['riskRules'][number] & {recordId:number})[]>([])
+export const riskWarnings = empty<'riskWarnings'>(), phoneModels = empty<'phoneModels'>()
 export const dashboardTrend = empty<'dashboardTrend'>()
 export const systemSettings = reactive<Record<string,unknown>>({})
 export const paymentChannels = shallowReactive<{code:string; name:string; type:string; scope:string; fee:string; enabled:boolean}[]>([])
@@ -71,6 +75,10 @@ const status = (value: string) => statuses[value] ?? value
 const date = (v: string | null) => v ? new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '—'
 const dueDate = (v: number) => v > 0 ? date(new Date(v*1000).toISOString()) : '—'
 const text = (value: unknown, fallback='—') => typeof value === 'string' && value ? value : fallback
+function loanDevice(data:Row['data']) {
+  const model = [data.phoneModelBrand,data.phoneModelName].map(value=>text(value,'')).filter(Boolean).join(' ')
+  return model ? [model,text(data.phoneModelStorage,'')].filter(Boolean).join(' ') : text(data.model)
+}
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : Number.NaN
 const major = (value:unknown) => number(value)/100
 export function currencyDigits(currency:string) {
@@ -110,8 +118,8 @@ export function applicationFees(id:string) {
   return {interest:major(values?.interestMinor),service:major(values?.serviceMinor),audit:major(values?.auditMinor),net:major(values?.netMinor)}
 }
 export function billFees(id:string) {
-  const values=raw.get('bills')?.find(r=>r.code===id)?.data
-  return {service:major(values?.serviceMinor),audit:major(values?.auditMinor)}
+  const values=recordData('bills',id)?.data
+  return {service:major(values?.serviceMinor),audit:major(values?.auditMinor),days:Number(values?.days??7)}
 }
 const roleLabel: Record<string,string> = {superadmin:'超级管理员',operations:'运营管理员',reviewer:'认证审核员',finance:'财务人员'}
 
@@ -132,60 +140,61 @@ function adapt(key:string, rows:Row[]) {
   if(key==='disbursements'||key==='repayments'){
     const disbursing=key==='disbursements'
     const queued=(raw.get('applications')??[]).filter(row=>row.status===(disbursing?'authorized':'funded'))
-    rows=[...queued.map(row=>({...row,parentId:row.id,code:(disbursing?'authorized-':'funded-')+row.code,
+    rows=[...queued.map(row=>({...row,parentId:row.id,
       amountMinor:typeof row.data.principalMinor==='number'?row.data.principalMinor:row.amountMinor,status:'queued'})),...rows]
   }
   switch(key) {
     case 'products': {
-      mapRows(products,rows,r=>({type:text(r.data.type,'现金贷'),min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'USD')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'USD')),term:'7天',
+      mapRows(products,rows,r=>({id:String(r.id),type:text(r.data.type,'现金贷'),min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'USD')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'USD')),term:String(r.data.days??r.data.termDays??7)+'天',
         rate:number(r.data.interestBps)/100,repayment:text(r.data.repayment,'到期一次性还款'),
         status:active(r)?'已上线':r.status==='disabled'?'已下线':status(r.status),sort:number(r.data.sort)}))
       const t=rows.find(active)?.data
       Object.assign(feeConfig,{interestRate:number(t?.interestBps)/100,serviceFeeRate:number(t?.serviceBps)/100,
         auditFeeRate:number(t?.auditBps)/100,penaltyDailyRate:number(t?.overdueBps)/100,
-        liquidatedDailyRate:number(t?.penaltyDaily)/10**currencyDigits(text(t?.currency,'USD')),liquidatedCapRate:number(t?.penaltyCap)/10**currencyDigits(text(t?.currency,'USD')),termDays:7})
+        liquidatedDailyRate:number(t?.penaltyDaily)/10**currencyDigits(text(t?.currency,'USD')),liquidatedCapRate:number(t?.penaltyCap)/10**currencyDigits(text(t?.currency,'USD')),termDays:number(t?.termDays??7)})
       break
     }
-    case 'applications': mapRows(applications,rows,r=>({userName:findUser(r),product:text(r.data.product),amount:principal(r),term:'7天',
-      appliedAt:date(r.createdAt),device:text(r.data.model),assessedLimit:major(r.data.assessedLimitMinor),result:r.status==='rejected'?'未通过':
-      ['submitted','reviewing'].includes(r.status)?'—':'通过'}));break
-    case 'verification': mapRows(verifications,rows,r=>({userName:findUser(r),docType:({passport:'护照','identity-card':'身份证','residence-permit':'居留证'} as Record<string,string>)[text(r.data.documentType)]??text(r.data.documentType),
+    case 'applications': mapRows(applications,rows,r=>({userName:findUser(r),productId:String(r.data.productId??''),
+      product:r.data.productId ? r.data.productId+'-'+text(raw.get('products')?.find(product=>product.id===r.data.productId)?.title,text(r.data.productName)) : '—',amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',
+      appliedAt:date(r.createdAt),device:loanDevice(r.data),assessedLimit:major(r.data.assessedLimitMinor)}));break
+    case 'verification': mapRows(verifications,rows,r=>({id:String(r.id),userName:findUser(r),docType:({passport:'护照','identity-card':'身份证','residence-permit':'居留证'} as Record<string,string>)[text(r.data.documentType)]??text(r.data.documentType),
       submittedAt:date(r.createdAt),reviewer:text(r.data.reviewer),faceScore:typeof r.data.faceScore==='number'?r.data.faceScore:null,docExpiry:text(r.data.docExpiry),
       matchResult:text(r.data.matchResult,'未检测'),state:r.status,reason:text(r.data.reason),reviewedAt:date(typeof r.data.reviewedAt==='string'?r.data.reviewedAt:null),
       status:({verified:'审核通过',rejected:'审核失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[r.status]??status(r.status)}));break
-    case 'contracts': mapRows(contracts,rows,r=>({applicationId:loanId(r),amount:principal(r),term:'7天',rate:number(terms(r).interestBps)/100,
-      status:r.status==='pending'?'待签署':status(r.status),signedAt:r.status==='signed'?date(r.updatedAt):'—',template:text(r.data.template)}));break
-    case 'contract-templates':mapRows(contractTemplates,rows,r=>({products:text(r.data.products),version:text(r.data.version),
+    case 'contracts': mapRows(contracts,rows,r=>({id:String(r.id),applicationId:loanId(r),amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',rate:number(terms(r).interestBps)/100,
+      status:r.status==='pending'?'待签署':status(r.status),signedAt:r.status==='signed'?date(r.updatedAt):'—',
+      template:typeof r.data.contractTemplateId==='number'?[r.data.contractTemplateId,text(r.data.templateName,'')].filter(Boolean).join(' - '):'—'}));break
+    case 'contract-templates':mapRows(contractTemplates,rows,r=>({id:String(r.id),products:text(r.data.products),version:text(r.data.version),
       review:text(r.data.review),status:active(r)?'已启用':status(r.status)}));break
     case 'disbursements':mapRows(disbursements,rows,r=>({loanId:loanId(r),amount:principal(r),fees:principal(r)-major(r.data.netMinor),
-      actual:r.status==='queued'?major(r.data.netMinor):r.status==='succeeded'?major(r.amountMinor):0,account:text(r.data.account),appliedAt:date(r.createdAt),
+      applicationId:r.parentId,actual:r.status==='queued'?major(r.data.netMinor):r.status==='succeeded'?major(r.amountMinor):0,account:text(r.data.account),appliedAt:date(r.createdAt),
       status:r.status==='succeeded'?'放款成功':r.status==='failed'?'放款失败':r.status==='queued'?'待放款':status(r.status),channel:text(r.data.channel,'模拟渠道')}));break
-    case 'repayments':mapRows(repayments,rows,r=>({loanId:loanId(r),due:major(r.amountMinor),paid:r.status==='succeeded'?major(r.amountMinor):0,
-      paidAt:r.status==='succeeded'?date(r.updatedAt):'—',method:text(r.data.channel,'模拟渠道'),txId:r.code,
+    case 'repayments':mapRows(repayments,rows,r=>({applicationId:r.parentId,loanId:loanId(r),due:major(r.amountMinor),paid:r.status==='succeeded'?major(r.amountMinor):0,
+      paidAt:r.status==='succeeded'?date(r.updatedAt):'—',method:text(r.data.channel,'模拟渠道'),txId:r.status==='queued'?'—':r.code,
       status:r.status==='succeeded'?'已还款':r.status==='failed'?'还款失败':r.status==='queued'?'待还款':status(r.status),
       early:r.status==='succeeded'&&Date.parse(r.updatedAt)/1000<number(r.data.dueUnix)}));break
-    case 'bills':mapRows(bills,rows,r=>({loanId:loanId(r),period:'1/1',principal:principal(r),interest:major(r.data.interestMinor),
+    case 'bills':mapRows(bills,rows,r=>({id:String(r.id),loanId:loanId(r),period:'1/1',principal:principal(r),interest:major(r.data.interestMinor),
       otherFees:major(r.data.serviceMinor)+major(r.data.auditMinor),total:major(r.amountMinor),dueDate:dueDate(number(r.data.dueUnix)),
       status:r.status==='open'&&number(r.data.dueUnix)<Date.now()/1000?'已逾期':status(r.status)}));break
     case 'overdue':mapRows(overdueLoans,rows,r=>{
       const days=Math.max(1,Math.ceil((Date.now()/1000-number(r.data.dueUnix))/86400))
       const p=principal(r), t=terms(r), penalty=Math.round(p*number(t.overdueBps))/10000*days, liquidated=Math.min(major(t.penaltyDaily)*days,major(t.penaltyCap))
-      return {userName:findUser(r),loanId:loanId(r),dueDate:dueDate(number(r.data.dueUnix)),days,principal:p,penalty,liquidated,
-        total:p+penalty+liquidated,level:liquidated>=major(t.penaltyCap)?'封顶':days<=3?'逾期初期':'逾期中期',status:r.data.reminded?'已提醒':'待处理',device:text(r.data.model)}
+      return {id:String(r.id),userName:findUser(r),loanId:loanId(r),dueDate:dueDate(number(r.data.dueUnix)),days,principal:p,penalty,liquidated,
+        total:p+penalty+liquidated,level:liquidated>=major(t.penaltyCap)?'封顶':days<=3?'逾期初期':'逾期中期',status:r.data.reminded?'已提醒':'待处理',device:loanDevice(r.data)}
     });break
     case 'finance':mapRows(transactions,rows,r=>({bizId:loanId(r),type:(r.amountMinor??0)<0?'贷款放款':'用户还款',
       amount:Math.abs(major(r.amountMinor)),direction:(r.amountMinor??0)<0?'支出':'收入',time:date(r.createdAt),channel:'模拟渠道',voucher:r.code}));break
-    case 'reconciliation':mapRows(reconAnomalies,rows,r=>({date:date(r.createdAt),type:text(r.data.type),bizId:loanId(r),
+    case 'reconciliation':mapRows(reconAnomalies,rows,r=>({id:String(r.id),date:date(r.createdAt),type:text(r.data.type),bizId:loanId(r),
       internal:major(r.data.internalMinor),channel:major(r.data.channelMinor),diff:major(r.data.diffMinor),status:r.status==='resolved'?'已解决':'待处理'}));break
-    case 'message-templates':mapRows(messageTemplates,rows,r=>({trigger:text(r.data.trigger),channel:text(r.data.channel),status:active(r)?'已启用':status(r.status)}));break
-    case 'messages':mapRows(messageRecords,rows,r=>({type:r.title,sentAt:date(r.createdAt),channel:text(r.data.channel,'模拟渠道'),
+    case 'message-templates':mapRows(messageTemplates,rows,r=>({id:String(r.id),trigger:text(r.data.trigger),channel:text(r.data.channel),status:active(r)?'已启用':status(r.status)}));break
+    case 'messages':mapRows(messageRecords,rows,r=>({id:String(r.id),type:r.title,sentAt:date(r.createdAt),channel:text(r.data.channel,'模拟渠道'),
       status:r.status==='succeeded'?'发送成功':r.status==='failed'?'发送失败':status(r.status),reason:text(r.data.reason),userId:text(r.data.targets,r.userId==null?'—':String(r.userId))}));break
-    case 'support':mapRows(tickets,rows,r=>({category:text(r.data.category),priority:text(r.data.priority),assignee:text(r.data.assignee),status:r.status==='resolved'?'已解决':r.status==='closed'?'已关闭':r.status==='pending'?'待处理':'处理中'}));break
-    case 'operations':mapRows(announcements,rows,r=>({type:text(r.data.type),author:text(r.data.author),
+    case 'support':mapRows(tickets,rows,r=>({id:String(r.id),category:text(r.data.category),priority:text(r.data.priority),assignee:text(r.data.assignee),status:r.status==='resolved'?'已解决':r.status==='closed'?'已关闭':r.status==='pending'?'待处理':'处理中'}));break
+    case 'operations':mapRows(announcements,rows,r=>({id:String(r.id),type:text(r.data.type),author:text(r.data.author),
       publishedAt:['active','withdrawn'].includes(r.status)?date(text(r.data.publishedAt,r.updatedAt)):'—',
       status:r.status==='active'?'已发布':r.status==='pending'?'待发布':status(r.status)}));break
     case 'admins': {
-      mapRows(admins,rows,r=>({account:r.title,role:roleLabel[r.status]??r.status,status:r.data.accountStatus==='disabled'?'已停用':'正常',lastLogin:'—',ip:'—'}))
+      mapRows(admins,rows,r=>({account:r.title,role:text(r.data.roleName,roleLabel[r.status]??r.status),status:r.data.accountStatus==='disabled'?'已停用':'正常',lastLogin:'—',ip:'—'}))
       const current=adminAccount.value
       if(current?.username==='admin'&&!admins.some(a=>a.account===current.username)) admins.unshift({
         id:String(current.id),name:current.username,account:current.username,role:'超级管理员',status:'正常',lastLogin:'—',ip:'—',
@@ -195,7 +204,7 @@ function adapt(key:string, rows:Row[]) {
     case 'roles':mapRows(roles,rows,r=>({name:r.title,desc:text(r.data.description),members:admins.filter(a=>a.role===r.title).length,
       perms:r.code==='superadmin'?PERMISSION_TYPES:[...(raw.get('permissions')??[]).some(p=>p.data.role===r.code&&p.data.action==='read')?['数据查看权限']:[],
         ...(raw.get('permissions')??[]).some(p=>p.data.role===r.code&&p.data.action==='write')?['数据编辑权限']:[]]}));break
-    case 'audit':mapRows(operationLogs,rows,r=>({operator:text(r.data.actor),time:date(r.createdAt),module:text(r.data.resource),
+    case 'audit':mapRows(operationLogs,rows,r=>({id:String(r.id),operator:text(r.data.actor),time:date(r.createdAt),module:text(r.data.resource),
       businessId:asText(r.data.id),content:text(r.data.reason),before:asText(r.data.before),after:asText(r.data.after),
       beforeSnapshot:r.data.before,afterSnapshot:r.data.after,ip:text(r.data.ip),device:text(r.data.device),result:status(r.status)||'—'}));break
     case 'regions':mapRows(countryConfigs,rows,r=>({code:r.code,lang:text(r.data.lang),currency:text(r.data.currency),
@@ -206,10 +215,10 @@ function adapt(key:string, rows:Row[]) {
       replace(paymentChannels,rows.filter(r=>r.data.kind==='payment-channel').map(r=>({
         code:r.code,name:r.title,type:text(r.data.type),scope:text(r.data.scope),fee:text(r.data.fee),enabled:active(r),
       })));break
-    case 'risk':mapRows(riskRules,rows.filter(r=>r.data.kind!=='warning'),r=>({desc:text(r.data.description),action:text(r.data.action),
+    case 'risk':mapRows(riskRules,rows.filter(r=>(r.data.kind==='rule'||!r.data.kind)&&r.status!=='deleted'),r=>({id:String(r.id),desc:text(r.data.description),action:text(r.data.action),
       hits:number(r.data.hits),enabled:active(r)}));mapRows(riskWarnings,rows.filter(r=>r.data.kind==='warning'),r=>({
-      rule:text(r.data.rule),level:text(r.data.level),time:date(r.createdAt),status:r.status==='rejected'?'已拒绝':r.status==='allowed'?'已放行':'待处理'}));break
-    case 'phone-models':mapRows(phoneModels,rows,r=>({brand:text(r.data.brand),model:text(r.data.model,r.title),
+      id:String(r.id),rule:text(r.data.rule),level:text(r.data.level),time:date(r.createdAt),status:r.status==='rejected'?'已拒绝':r.status==='allowed'?'已放行':'待复核'}));break
+    case 'phone-models':mapRows(phoneModels,rows,r=>({id:String(r.id),brand:text(r.data.brand),model:text(r.data.model,r.title),
       storage:text(r.data.storage),limit:major(r.data.limit),enabled:active(r),status:active(r)?'已启用':'已停用'}));break
   }
 }
@@ -269,7 +278,15 @@ export async function loadPageData(path:string) {
   const sequence=++pageSequence
   const current=()=>sequence===pageSequence
   const [,page='',id]=path.split('/')
-  const keys = page==='users' && id ? ['user-detail','applications','verification'] : routes[page] ?? (page===''?['overview']:[])
+  const requested = page==='users' && id ? ['user-detail','applications','verification','products'] : routes[page] ?? (page===''?['overview']:[])
+  const keys = requested.filter(key=>{
+    const optional = (key==='users' && page!=='users') || (key==='products' && page!=='products') ||
+      (page==='users' && id && ['applications','verification'].includes(key))
+    if(!optional || canViewPage('/'+key))return true
+    if(key==='users')replace(users,[])
+    else{raw.delete(key);adapt(key,[])}
+    return false
+  })
   const result=await Promise.allSettled(keys.map(async key=>{
     if (key==='overview') return overview()
     if (key==='users') {
@@ -296,25 +313,25 @@ export async function loadPageData(path:string) {
 }
 
 export async function mutateRow(key:string,id:string,action:'PATCH'|'POST',suffix:string,payload:object) {
-  const row=raw.get(key)?.find(r=>r.code===id || String(r.id)===id)
+  const row=primaryIDKeys.has(key)?recordData(key,id):raw.get(key)?.find(r=>r.code===id || String(r.id)===id)
   if (!row) throw new Error('该记录不存在')
   return apiData('demo/'+key+'/'+row.id+suffix,action,payload)
 }
-export function announcementBody(code:string) {
-  return text(raw.get('operations')?.find(row=>row.code===code)?.data.content)
+export function announcementBody(id:string) {
+  return text(raw.get('operations')?.find(row=>String(row.id)===id)?.data.content)
 }
-export async function editAnnouncement(code:string, payload:{title:string; reason:string; data:{type:string; content:string}}) {
-  const row = raw.get('operations')?.find(value => value.code === code)
-  if (!row) throw new Error('公告不存在，请刷新列表')
-  const saved = await apiData<Row>('operations/' + row.id, 'PATCH', payload)
+export async function editAnnouncement(id:string, payload:{title:string; reason:string; data:{type:string; content:string}}) {
+  const saved = await apiData<Row>('operations/' + encodeURIComponent(id), 'PATCH', payload)
   const rows = (raw.get('operations') ?? []).map(value => value.id === saved.id ? saved : value)
   raw.set('operations', rows)
   adapt('operations', rows)
 }
-export async function publishAnnouncement(code:string,reason:string) {
-  const row=raw.get('operations')?.find(value=>value.code===code)
-  if (!row) throw new Error('公告不存在，请刷新列表')
-  await apiData('operations/'+row.id+'/publish','POST',{reason})
+export async function publishAnnouncement(id:string,reason:string) {
+  await apiData('operations/'+encodeURIComponent(id)+'/publish','POST',{reason})
+}
+export async function withdrawAnnouncement(id:string,reason:string) {
+  await apiData('operations/'+encodeURIComponent(id)+'/withdraw','POST',{reason})
+  await refreshAfterWrite('operations')
 }
 export async function updateRecordStatus(key:string,id:string,status:string,reason:string) {
   const row=raw.get(key)?.find(r=>r.code===id || String(r.id)===id)
@@ -326,10 +343,8 @@ export async function updateRecordStatus(key:string,id:string,status:string,reas
   raw.set(key,rows)
   adapt(key,rows)
 }
-export async function loadProduct(code:string) {
-  const row=raw.get('products')?.find(r=>r.code===code)
-  if(!row) throw new Error('产品不存在，请刷新列表')
-  return apiData<Row>('products/'+row.id)
+export async function loadProduct(id:string) {
+  return apiData<Row>('products/'+encodeURIComponent(id))
 }
 export async function saveProductProfile(id:number,profile:object) {
   const saved=await apiData<Row>('products/'+id+'/profile','PATCH',profile)
@@ -352,8 +367,13 @@ export async function reloadOverview(from:string,to:string) {
 }
 
 
-export function recordData(key:string, code:string) {
-  return raw.get(key)?.find(row=>row.code===code)
+const primaryIDKeys = new Set(['products','contracts','contract-templates','message-templates','support','reconciliation','messages','risk','bills','overdue'])
+
+export function recordData(key:string, identifier:string|number) {
+  return raw.get(key)?.find(row=>{
+    if(typeof identifier==='number') return row.id===identifier
+    return primaryIDKeys.has(key)?String(row.id)===identifier:row.code===identifier
+  })
 }
 
 export async function refreshAfterWrite(...keys:string[]) {
@@ -371,23 +391,29 @@ export async function refreshAfterWrite(...keys:string[]) {
 export async function saveRecordData(key:string, code:string, data:object, reason:string, title?:string, status?:string) {
   const row=recordData(key,code)
   if(!row) throw new Error('记录不存在，请刷新列表')
-  await apiData(key+'/'+row.id,'PATCH',{code:row.code,title:title??row.title,status:status??row.status,data:{...row.data,...data},reason})
+  await apiData(key+'/'+row.id,'PATCH',{...(primaryIDKeys.has(key)?{}:{code:row.code}),title:title??row.title,status:status??row.status,data:{...row.data,...data},reason})
   await refreshAfterWrite(key)
 }
 
-export async function runRecordAction(key:string, code:string, action:string, reason:string, extra:object={}) {
-  const row=recordData(key,code)
+export async function runRecordAction(key:string, identifier:string|number, action:string, reason:string, extra:object={}) {
+  const row=recordData(key,identifier)
   if(!row) throw new Error('记录不存在，请刷新列表')
   await apiData(key+'/'+row.id+'/'+action,'POST',{reason,...extra})
   await refreshAfterWrite(key)
 }
 
-export async function runLinkedLoanAction(key:string, code:string, action:string, reason:string) {
-  const row=recordData(key,code)
-  const applicationId=key==='applications'?row?.id:row?.parentId
+export async function setRiskRuleStatus(id:number, enabled:boolean, reason:string) {
+  const saved = await apiData<Row>('risk/'+id+'/status','POST',{reason,status:enabled?'active':'disabled'})
+  const rows = (raw.get('risk') ?? []).map(row=>row.id===saved.id?saved:row)
+  raw.set('risk',rows)
+  adapt('risk',rows)
+  await refreshAfterWrite('risk')
+}
+
+export async function runLinkedLoanAction(key:'disbursements'|'repayments', applicationId:number|null, action:string, reason:string) {
   if(!applicationId) throw new Error('找不到关联贷款申请')
   await apiData('applications/'+applicationId+'/actions','POST',{action,reason})
-  await refreshAfterWrite('applications',key==='applications'?(action==='simulate-repay'?'repayments':'disbursements'):key)
+  await refreshAfterWrite('applications',key)
 }
 
 export async function confirmChange(action:(reason:string)=>Promise<void>) {

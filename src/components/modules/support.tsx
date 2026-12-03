@@ -67,7 +67,7 @@ export const SupportModule = defineComponent({
               data={rows}
               rowKey="id"
               exportName="工单列表"
-              searchKeys={['id', 'userId', 'title']}
+              numericSearchKey="id" searchKeys={['id', 'userId', 'title']}
               filters={[
                 { key: 'category', label: '分类', options: TICKET_CATEGORIES },
                 { key: 'status', label: '状态', options: ['待处理', '处理中', '已解决', '已关闭'] },

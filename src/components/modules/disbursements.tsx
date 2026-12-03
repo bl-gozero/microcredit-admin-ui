@@ -20,7 +20,7 @@ export const DisbursementsModule = defineComponent({
       const rows = rowsState.value
 
       const base: Column<D>[] = [
-        { key: 'id', header: '放款编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
+        { key: 'id', header: '放款／申请编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
         { key: 'amount', header: '借款本金', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.amount)}</span> },
@@ -48,7 +48,7 @@ export const DisbursementsModule = defineComponent({
                 }
                 title="确认模拟放款" requireReason
                 description={`将模拟发放 ${money(r.actual)}（已扣除费用 ${money(r.fees)}）。资金操作需二次确认。`}
-                onConfirm={(reason:string) => runLinkedLoanAction(r.id.startsWith('authorized-')?'applications':'disbursements', r.id.replace(/^authorized-/,''), r.status==='放款失败'?'simulate-retry':'simulate-fund', reason || '确认模拟放款')}
+                onConfirm={(reason:string) => runLinkedLoanAction('disbursements',r.applicationId,r.status==='放款失败'?'simulate-retry':'simulate-fund',reason || '确认模拟放款')}
               />
             ) : r.status === '放款失败' ? (
               <div class="flex justify-end gap-3">
@@ -61,7 +61,7 @@ export const DisbursementsModule = defineComponent({
                   title="重新提交放款"
                   requireReason
                   reasonLabel="处理说明"
-                  onConfirm={(reason:string) => runLinkedLoanAction(r.id.startsWith('authorized-')?'applications':'disbursements', r.id.replace(/^authorized-/,''), r.status==='放款失败'?'simulate-retry':'simulate-fund', reason || '确认模拟放款')}
+                  onConfirm={(reason:string) => runLinkedLoanAction('disbursements',r.applicationId,r.status==='放款失败'?'simulate-retry':'simulate-fund',reason || '确认模拟放款')}
                 />
                 <RecordPreview label="取消放款" title="取消放款不可用" value="当前演练流程支持失败后重试，暂未提供取消放款流程。" />
               </div>
@@ -83,7 +83,7 @@ export const DisbursementsModule = defineComponent({
           </TabsList>
           <TabsContent value="pending" class="flex flex-col gap-3">
             <Notice>放款前置条件：合同已签署、谷歌账户授权已完成。实际到账金额 = 借款本金 − 利息 − 服务费 − 审计费。</Notice>
-            <DataTable columns={withActions} data={pending} rowKey="id" exportName="放款申请" searchKeys={['id', 'loanId', 'userId']} />
+            <DataTable columns={withActions} data={pending} rowKey="id" exportName="放款申请" exactSearchKeys={['id']} numericSearchKey="userId" />
           </TabsContent>
           <TabsContent value="records">
             <DataTable
@@ -91,7 +91,7 @@ export const DisbursementsModule = defineComponent({
               data={rows}
               rowKey="id"
               exportName="放款记录"
-              searchKeys={['id', 'loanId', 'userId']}
+              exactSearchKeys={['id']} numericSearchKey="userId"
               filters={[
                 { key: 'status', label: '状态', options: ['待放款', '放款处理中', '放款成功', '放款失败', '已取消'] },
                 { key: 'channel', label: '渠道', options: ['GCash', 'Maya', '银行转账'] },

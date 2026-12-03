@@ -13,6 +13,7 @@ import {
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
 import { navGroups } from '@/lib/nav'
+import { canViewPage } from '@/lib/admin-auth'
 
 export const AppSidebar = defineComponent({
   name: "AppSidebar",
@@ -42,7 +43,7 @@ export const AppSidebar = defineComponent({
             </SidebarMenu>
           </SidebarHeader>
           <SidebarContent>
-            {navGroups.map((group) => (
+            {navGroups.map(group=>({...group,items:group.items.filter(item=>canViewPage(item.href))})).filter(group=>group.items.length).map((group) => (
               <SidebarGroup key={group.label}>
                 <SidebarGroupLabel class="text-sidebar-foreground/50">{group.label}</SidebarGroupLabel>
                 <SidebarMenu>

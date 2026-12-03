@@ -1,3 +1,4 @@
+import { canOperatePage } from '@/lib/admin-auth'
 import { defineComponent, ref, shallowRef } from 'vue'
 import { apiData } from '@/lib/admin-auth'
 import { Plus } from 'lucide-vue-next'
@@ -12,8 +13,9 @@ import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
 import { FeeConfig } from '@/components/modules/fee-config'
 import { ProductEditDialog } from '@/components/modules/product-edit-dialog'
-import { products, recordData, refreshAfterWrite, updateRecordStatus } from '@/lib/page-data'
+import { products, refreshAfterWrite, updateRecordStatus } from '@/lib/page-data'
 import { money } from '@/lib/format'
+import { ProductDays, ProductOption, productOptions, validProductDays } from './product-fields'
 
 type P = (typeof products)[number]
 
@@ -25,28 +27,27 @@ const ProductDialog = defineComponent({
     const form=ref<Record<string,string>>({})
     const saving=ref(false)
     const error=ref('')
-    let code=''
     function setOpen(value:boolean) {
       if(saving.value)return
       open.value=value
-      if(!value){form.value={};error.value='';code=''}
+      if(!value){form.value={};error.value=''}
     }
     async function save(status:'draft'|'pending') {
       if(saving.value)return
-      const {name='',type='',min='',max='',term='',sort='',repay='',region='',description='',reason=''}=form.value
+      const {name='',type='现金贷',min='',max='',term='7',sort='',repayment='到期一次性还款',region='',description='',reason=''}=form.value
       const amount=/^\d+(\.\d{1,2})?$/
       if(!name.trim()||!reason.trim()||!amount.test(min)||!amount.test(max)||Number(min)<=0||Number(max)<Number(min)||
-        (term.trim()&&!['7','7天'].includes(term.trim()))||(sort&&!/^\d+$/.test(sort))){
-        error.value='请填写产品名称、有效金额和操作原因，期限固定为 7 天'
+        !validProductDays(term)||(sort&&!/^\d+$/.test(sort))){
+        error.value='请填写产品名称、有效金额和操作原因，期限须为 1–365 天'
         return
       }
       saving.value=true
       error.value=''
       try {
-        code ||= 'product-'+crypto.randomUUID()
-        await apiData('products','POST',{code,title:name.trim(),status,reason:reason.trim(),data:{
-          ...recordData('products','demo-7d')?.data,currency:'USD',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
-          type:type.trim(),sort:Number(sort),repayment:repay.trim(),region:region.trim(),description:description.trim(),
+        await apiData('products','POST',{title:name.trim(),status,reason:reason.trim(),data:{
+          currency:'USD',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
+          interestBps:500,serviceBps:300,auditBps:200,penaltyDaily:200,penaltyCap:1000,
+          type,sort:Number(sort),repayment,region,termDays:Number(term),description:description.trim(),
         }})
       } catch(e) {
         error.value=e instanceof Error?e.message:'产品保存失败'
@@ -58,13 +59,9 @@ const ProductDialog = defineComponent({
     return () => {
       const fields = [
         { id: 'name', label: '产品名称', placeholder: '如：7天极速贷' },
-        { id: 'type', label: '产品类型', placeholder: '现金贷' },
         { id: 'min', label: '最低借款金额', placeholder: '500', type: 'number' },
         { id: 'max', label: '最高借款金额', placeholder: '6000', type: 'number' },
-        { id: 'term', label: '借款期限', placeholder: '7天' },
         { id: 'sort', label: '展示排序', placeholder: '1', type: 'number' },
-        { id: 'repay', label: '还款方式', placeholder: '到期一次性还款' },
-        { id: 'region', label: '适用国家/地区', placeholder: '菲律宾' },
       ]
       return (
         <Dialog open={open.value} onOpenChange={setOpen}>
@@ -85,6 +82,10 @@ const ProductDialog = defineComponent({
                     disabled={saving.value} onValueChange={(value:string)=>{form.value[f.id]=value}} />
                 </div>
               ))}
+              <ProductDays id="p-term" value={form.value.term??'7'} disabled={saving.value} onChange={v=>{form.value.term=v}} />
+              <ProductOption id="p-type" label="产品类型" value={form.value.type??'现金贷'} options={productOptions.type} disabled={saving.value} onChange={v=>{form.value.type=v}} />
+              <ProductOption id="p-repayment" label="还款方式" value={form.value.repayment??'到期一次性还款'} options={productOptions.repayment} disabled={saving.value} onChange={v=>{form.value.repayment=v}} />
+              <ProductOption id="p-region" label="适用国家／地区" value={form.value.region??''} options={productOptions.region} optional disabled={saving.value} onChange={v=>{form.value.region=v}} />
               <div class="flex flex-col gap-1.5 sm:col-span-2">
                 <Label for="p-desc">产品描述 / 申请条件</Label>
                 <Textarea id="p-desc" value={form.value.description??''} onValueChange={(value:string)=>{form.value.description=value}} />
@@ -132,7 +133,7 @@ export const ProductsModule = defineComponent({
           className: 'text-right',
           render: (r) => (
             <div class="flex justify-end gap-3">
-              <Button variant="link" size="sm" class="h-auto p-0" onClick={()=>{selected.value=r.id}}>
+              <Button disabled={!canOperatePage()} variant="link" size="sm" class="h-auto p-0" onClick={()=>{selected.value=r.id}}>
                 编辑
               </Button>
               {r.status === '已上线' ? (
@@ -171,7 +172,7 @@ export const ProductsModule = defineComponent({
               <TabsTrigger value="list">产品列表</TabsTrigger>
               <TabsTrigger value="fees">费用规则配置</TabsTrigger>
             </TabsList>
-            <ProductDialog />
+            {canOperatePage()&&<ProductDialog />}
           </div>
           <TabsContent value="list">
             <DataTable

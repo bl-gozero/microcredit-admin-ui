@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { apiData } from '@/lib/admin-auth'
 
 const fields = [
-  ['code', '型号编号', 64], ['brand', '品牌', 80], ['model', '型号名称', 160],
+  ['brand', '品牌', 80], ['model', '型号名称', 160],
   ['limit', '可借额度', 20], ['year', '上市年份（选填）', 4], ['storage', '存储规格（选填）', 80],
 ] as const
 
@@ -17,7 +17,7 @@ export const PhoneModelCreate = defineComponent({
   props: { disabled: Boolean },
   emits: { created: () => true },
   setup(props, { emit }) {
-    const empty = () => ({ code:'',brand:'',model:'',limit:'',year:'',storage:'',reason:'',enabled:false })
+    const empty = () => ({brand:'',model:'',limit:'',year:'',storage:'',reason:'',enabled:false })
     const form = ref(empty())
     const open = ref(false)
     const saving = ref(false)
@@ -36,13 +36,9 @@ export const PhoneModelCreate = defineComponent({
       event.preventDefault()
       if (saving.value) return
       const { enabled } = form.value
-      const { code, brand, model, limit, year, storage, reason } = Object.fromEntries(
+      const { brand, model, limit, year, storage, reason } = Object.fromEntries(
         Object.entries(form.value).flatMap(([key,value])=>typeof value==='string'?[[key,value.trim()]]:[]),
       )
-      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(code)) {
-        error.value = '型号编号须以字母或数字开头，最多 64 位，可包含点、下划线和连字符'
-        return
-      }
       if (!brand || !model || !reason) { error.value = '请填写品牌、型号名称和操作原因'; return }
       if (!/^\d+(?:\.\d{1,2})?$/.test(limit)) { error.value = '可借额度须为正数，最多两位小数'; return }
       const [whole, fraction = ''] = limit.split('.')
@@ -57,7 +53,7 @@ export const PhoneModelCreate = defineComponent({
       error.value = ''
       try {
         await apiData('phone-models','POST',{
-          code, title:model, status:enabled?'active':'disabled', reason,
+          title:model, status:enabled?'active':'disabled', reason,
           data:{ brand, model, limit:minor, ...(year?{year:Number(year)}:{}), ...(storage?{storage}:{}) },
         })
       } catch(e) {
