@@ -67,6 +67,7 @@ export const RiskModule = defineComponent({
       const warnCols: Column<Warning>[] = [
         { key: 'id', header: '预警编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+        { key: 'userPhone', header: '手机号' },
         { key: 'rule', header: '命中规则' },
         { key: 'level', header: '风险等级', render: (r) => <StatusBadge status={`${r.level}风险`} /> },
         { key: 'time', header: '触发时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.time}</span> },
@@ -122,7 +123,7 @@ export const RiskModule = defineComponent({
               columns={warnCols}
               data={warnings}
               rowKey="id"
-              exportName="风险预警"
+              exportName="风险预警" userSearchResource="risk"
               numericSearchKey="id"
               searchKeys={['id', 'userId']}
               filters={[

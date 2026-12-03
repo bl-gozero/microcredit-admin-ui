@@ -29,7 +29,7 @@ export const OverdueModule = defineComponent({
       const columns: Column<O>[] = [
         { key: 'id', header: '账单编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
-        { key: 'userName', header: '用户名称' },
+        { key: 'userName', header: '手机号' },
         { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'dueDate', header: '到期日期', render: (r) => <span class="tabular-nums text-muted-foreground">{r.dueDate}</span> },
         { key: 'days', header: '逾期天数', className: 'text-right', render: (r) => <span class="font-medium text-destructive tabular-nums">{r.days} 天</span> },
@@ -79,7 +79,7 @@ export const OverdueModule = defineComponent({
           <Notice tone="warning">
             计费规则：罚息 = 本金 × {feeConfig.penaltyDailyRate}% × 逾期天数；违约金 = 本金 × {feeConfig.liquidatedDailyRate}% × 逾期天数，最高不超过本金的 {feeConfig.liquidatedCapRate}%。
           </Notice>
-          <DataTable
+          <DataTable userSearchResource="overdue"
             columns={columns}
             data={rows}
             rowKey="id"

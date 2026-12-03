@@ -22,6 +22,7 @@ type MR = (typeof messageRecords)[number]
 const recordCols: Column<MR>[] = [
   { key: 'id', header: '消息编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
   { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+  { key: 'userPhone', header: '手机号' },
   { key: 'type', header: '消息类型' },
   { key: 'channel', header: '发送渠道' },
   { key: 'sentAt', header: '发送时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.sentAt}</span> },
@@ -149,7 +150,7 @@ export const MessagesModule = defineComponent({
               columns={recordCols}
               data={messageRecords}
               rowKey="id"
-              exportName="发送记录"
+              exportName="发送记录" userSearchResource="messages"
               numericSearchKey="id"
               searchKeys={['id', 'userId']}
               filters={[

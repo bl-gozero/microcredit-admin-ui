@@ -16,6 +16,7 @@ const txCols: Column<T>[] = [
   { key: 'id', header: '流水编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
   { key: 'bizId', header: '业务编号', render: (r) => <span class="font-mono text-xs">{r.bizId}</span> },
   { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+  { key: 'userPhone', header: '手机号' },
   { key: 'type', header: '资金类型' },
   {
     key: 'amount',
@@ -173,7 +174,7 @@ export const FinanceModule = defineComponent({
             <TabsContent value="tx">
               <DataTable
                 columns={txCols}
-                data={transactions}
+                data={transactions} userSearchResource="finance"
                 rowKey="id"
                 exportName="资金流水"
                 numericSearchKey="id" searchKeys={['id', 'bizId', 'userId']}
@@ -184,7 +185,7 @@ export const FinanceModule = defineComponent({
               />
             </TabsContent>
             <TabsContent value="recon">
-              <DataTable columns={reconCols} data={recon} rowKey="id" exportName="对账异常" />
+              <DataTable columns={reconCols} data={recon} rowKey="id" exportName="对账异常" userSearchResource="reconciliation" />
             </TabsContent>
             <TabsContent value="report">
               <Reports />

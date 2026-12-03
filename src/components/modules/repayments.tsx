@@ -23,6 +23,7 @@ export const RepaymentsModule = defineComponent({
       const base: Column<R>[] = [
         { key: 'id', header: '还款／申请编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+        { key: 'userPhone', header: '手机号' },
         { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'due', header: '应还金额', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.due)}</span> },
         { key: 'paid', header: '实还金额', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.paid)}</span> },
@@ -78,7 +79,7 @@ export const RepaymentsModule = defineComponent({
             <TabsTrigger value="anomaly">还款异常（{anomalies.length}）</TabsTrigger>
           </TabsList>
           <TabsContent value="records">
-            <DataTable
+            <DataTable userSearchResource="repayments"
               columns={base}
               data={rows}
               rowKey="id"
@@ -91,10 +92,10 @@ export const RepaymentsModule = defineComponent({
             />
           </TabsContent>
           <TabsContent value="early">
-            <DataTable columns={base} data={early} rowKey="id" exportName="提前还款" exactSearchKeys={['id']} numericSearchKey="userId" />
+            <DataTable userSearchResource="repayments" columns={base} data={early} rowKey="id" exportName="提前还款" exactSearchKeys={['id']} numericSearchKey="userId" />
           </TabsContent>
           <TabsContent value="anomaly">
-            <DataTable columns={anomalyCols} data={anomalies} rowKey="id" exactSearchKeys={['id']} numericSearchKey="userId" />
+            <DataTable userSearchResource="repayments" columns={anomalyCols} data={anomalies} rowKey="id" exactSearchKeys={['id']} numericSearchKey="userId" />
           </TabsContent>
         </Tabs>
       )

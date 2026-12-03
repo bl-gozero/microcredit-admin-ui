@@ -7,7 +7,7 @@ import { COUNTRIES, users, type User } from '@/lib/page-data'
 
 const columns: Column<User>[] = [
   { key: 'id', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
-  { key: 'name', header: '用户名称', render: (r) => <span class="font-medium">{r.name}</span> },
+  { key: 'name', header: '真实姓名', render: (r) => <span class="font-medium">{r.name}</span> },
   { key: 'phone', header: '手机号码', render: (r) => <span class="tabular-nums">{r.phone}</span> },
   { key: 'email', header: '邮箱地址', render: (r) => <span class="text-muted-foreground">{r.email}</span> },
   { key: 'registeredAt', header: '注册时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.registeredAt}</span> },
@@ -33,13 +33,13 @@ export const UsersTable = defineComponent({
   setup() {
     return () => {
       return (
-        <DataTable
+        <DataTable userSearchResource="users"
           columns={columns}
           data={users}
           rowKey="id"
           exportName="用户列表"
-          searchKeys={['id', 'name', 'phone', 'email']}
-          searchPlaceholder="用户编号 / 姓名 / 手机号 / 邮箱"
+          searchKeys={['name']}
+          searchPlaceholder="真实姓名"
           filters={[
             { key: 'certStatus', label: '认证', options: ['未认证', '待审核', '人工复核', '待重新提交', '已认证', '认证失败'] },
             { key: 'loanStatus', label: '贷款', options: ['无贷款', '审核中', '还款中', '已逾期', '已结清'] },

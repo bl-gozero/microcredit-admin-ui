@@ -23,6 +23,7 @@ export const DisbursementsModule = defineComponent({
         { key: 'id', header: '放款／申请编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+        { key: 'userPhone', header: '手机号' },
         { key: 'amount', header: '借款本金', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.amount)}</span> },
         { key: 'fees', header: '扣除费用', className: 'text-right', render: (r) => <span class="tabular-nums text-muted-foreground">-{money(r.fees)}</span> },
         { key: 'actual', header: '实际到账', className: 'text-right', render: (r) => <span class="font-medium tabular-nums">{money(r.actual)}</span> },
@@ -83,10 +84,10 @@ export const DisbursementsModule = defineComponent({
           </TabsList>
           <TabsContent value="pending" class="flex flex-col gap-3">
             <Notice>放款前置条件：合同已签署、谷歌账户授权已完成。实际到账金额 = 借款本金 − 利息 − 服务费 − 审计费。</Notice>
-            <DataTable columns={withActions} data={pending} rowKey="id" exportName="放款申请" exactSearchKeys={['id']} numericSearchKey="userId" />
+            <DataTable userSearchResource="disbursements" columns={withActions} data={pending} rowKey="id" exportName="放款申请" exactSearchKeys={['id']} numericSearchKey="userId" />
           </TabsContent>
           <TabsContent value="records">
-            <DataTable
+            <DataTable userSearchResource="disbursements"
               columns={base}
               data={rows}
               rowKey="id"
@@ -99,7 +100,7 @@ export const DisbursementsModule = defineComponent({
             />
           </TabsContent>
           <TabsContent value="failed">
-            <DataTable columns={withActions} data={failed} rowKey="id" />
+            <DataTable userSearchResource="disbursements" columns={withActions} data={failed} rowKey="id" />
           </TabsContent>
         </Tabs>
       )

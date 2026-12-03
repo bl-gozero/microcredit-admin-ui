@@ -9,6 +9,7 @@ interface Row {
   title: string
   status: string
   userId: number | null
+  userPhone?: string
   parentId: number | null
   amountMinor: number | null
   currency: string
@@ -18,7 +19,7 @@ interface Row {
 }
 interface Page<T> { items: T[]; total: number; pageSize: number }
 interface UserRow {
-  id: number; username: string; realName: string; phone: string; email: string; country: string
+  id: number; realName: string; phone: string; email: string; country: string
   status: string; verificationStatus: string; loanStatus: string; createdAt: string
   lastLoginAt: string | null; lastLoginIp: string; lastLoginDevice: string
 }
@@ -85,7 +86,7 @@ export function currencyDigits(currency:string) {
   return new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits ?? 2
 }
 function user(row: UserRow) {
-  return { id:String(row.id), name:row.realName || row.username, phone:row.phone || '—', email:row.email || '—',
+  return { id:String(row.id), name:row.realName || '—', phone:row.phone || '—', email:row.email || '—',
     registeredAt:date(row.createdAt),lastLoginAt:date(row.lastLoginAt),country:row.country||'—',
     certStatus:({rejected:'认证失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[row.verificationStatus]??status(row.verificationStatus),
     loanStatus:status(row.loanStatus),accountStatus:row.status==='closed'?'已注销':status(row.status),device:row.lastLoginDevice||'—',ip:row.lastLoginIp||'—',channel:'—' }
@@ -127,7 +128,7 @@ function replace<T>(target:T[], rows:object[]) { target.splice(0,target.length,.
 function mapRows<T>(target:T[], rows:Row[], map?:(row:Row)=>object) {
   replace(target,rows.map(r => ({
     ...r.data, id:r.code, recordId:r.id, title:r.title, name:r.title, status:status(r.status),
-    userId:r.userId == null?'—':String(r.userId), createdAt:date(r.createdAt), updatedAt:date(r.updatedAt), currency:r.currency,
+    userId:r.userId == null?'—':String(r.userId), userPhone:r.userPhone??'—', createdAt:date(r.createdAt), updatedAt:date(r.updatedAt), currency:r.currency,
     ...map?.(r),
   })))
 }
@@ -135,7 +136,6 @@ function adapt(key:string, rows:Row[]) {
   const principal = (r:Row) => major(r.data.principalMinor ?? r.amountMinor)
   const terms = (r:Row) => (r.data.terms ?? {}) as Record<string, unknown>
   const loanId = (r:Row) => r.parentId == null ? '—' : String(r.parentId)
-  const findUser = (r:Row) => users.find(u => u.id === String(r.userId))?.name ?? '—'
   const active = (r:Row) => r.status==='active'
   if(key==='disbursements'||key==='repayments'){
     const disbursing=key==='disbursements'
@@ -154,10 +154,10 @@ function adapt(key:string, rows:Row[]) {
         liquidatedDailyRate:number(t?.penaltyDaily)/10**currencyDigits(text(t?.currency,'USD')),liquidatedCapRate:number(t?.penaltyCap)/10**currencyDigits(text(t?.currency,'USD')),termDays:number(t?.termDays??7)})
       break
     }
-    case 'applications': mapRows(applications,rows,r=>({userName:findUser(r),productId:String(r.data.productId??''),
+    case 'applications': mapRows(applications,rows,r=>({userName:r.userPhone??'—',productId:String(r.data.productId??''),
       product:r.data.productId ? r.data.productId+'-'+text(raw.get('products')?.find(product=>product.id===r.data.productId)?.title,text(r.data.productName)) : '—',amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',
       appliedAt:date(r.createdAt),device:loanDevice(r.data),assessedLimit:major(r.data.assessedLimitMinor)}));break
-    case 'verification': mapRows(verifications,rows,r=>({id:String(r.id),userName:findUser(r),docType:({passport:'护照','identity-card':'身份证','residence-permit':'居留证'} as Record<string,string>)[text(r.data.documentType)]??text(r.data.documentType),
+    case 'verification': mapRows(verifications,rows,r=>({id:String(r.id),userName:text(r.data.realName),docType:({passport:'护照','identity-card':'身份证','residence-permit':'居留证'} as Record<string,string>)[text(r.data.documentType)]??text(r.data.documentType),
       submittedAt:date(r.createdAt),reviewer:text(r.data.reviewer),faceScore:typeof r.data.faceScore==='number'?r.data.faceScore:null,docExpiry:text(r.data.docExpiry),
       matchResult:text(r.data.matchResult,'未检测'),state:r.status,reason:text(r.data.reason),reviewedAt:date(typeof r.data.reviewedAt==='string'?r.data.reviewedAt:null),
       status:({verified:'审核通过',rejected:'审核失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[r.status]??status(r.status)}));break
@@ -179,7 +179,7 @@ function adapt(key:string, rows:Row[]) {
     case 'overdue':mapRows(overdueLoans,rows,r=>{
       const days=Math.max(1,Math.ceil((Date.now()/1000-number(r.data.dueUnix))/86400))
       const p=principal(r), t=terms(r), penalty=Math.round(p*number(t.overdueBps))/10000*days, liquidated=Math.min(major(t.penaltyDaily)*days,major(t.penaltyCap))
-      return {id:String(r.id),userName:findUser(r),loanId:loanId(r),dueDate:dueDate(number(r.data.dueUnix)),days,principal:p,penalty,liquidated,
+      return {id:String(r.id),userName:r.userPhone??'—',loanId:loanId(r),dueDate:dueDate(number(r.data.dueUnix)),days,principal:p,penalty,liquidated,
         total:p+penalty+liquidated,level:liquidated>=major(t.penaltyCap)?'封顶':days<=3?'逾期初期':'逾期中期',status:r.data.reminded?'已提醒':'待处理',device:loanDevice(r.data)}
     });break
     case 'finance':mapRows(transactions,rows,r=>({bizId:loanId(r),type:(r.amountMinor??0)<0?'贷款放款':'用户还款',
@@ -232,6 +232,18 @@ export async function loadAll<T>(path:string,query:Record<string,string>={}) {
     items.push(...result.items)
     if (!result.items.length || page*result.pageSize>=result.total) return items
   }
+}
+
+export async function searchBusinessUsers(resource:string, value:string) {
+  if (resource==='users') {
+    const rows=await loadAll<UserRow>('users',{search:value})
+    return new Set(rows.map(row=>String(row.id)))
+  }
+  const sources = resource==='disbursements'||resource==='repayments'
+    ? [resource,'applications'].filter(key=>canViewPage('/'+key))
+    : [resource]
+  const results=await Promise.all(sources.map(key=>loadAll<Row>(key,{userSearch:value})))
+  return new Set(results.flat().map(row=>String(row.userId)))
 }
 
 let overviewSequence = 0

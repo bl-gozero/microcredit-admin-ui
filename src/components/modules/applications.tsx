@@ -117,7 +117,7 @@ const DetailSheet = defineComponent({
 const columns: Column<A>[] = [
   { key: 'id', header: '申请编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
   { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
-  { key: 'userName', header: '用户名称' },
+  { key: 'userName', header: '手机号' },
   { key: 'product', header: '贷款产品' },
   { key: 'amount', header: '申请金额', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.amount)}</span> },
   { key: 'term', header: '期限' },
@@ -134,7 +134,7 @@ export const ApplicationsModule = defineComponent({
       const options = new Map(applications.filter(row=>row.productId).map(row=>[row.productId,row.product]))
       products.forEach(product=>options.set(product.id,product.id+'-'+product.name))
       return (
-        <DataTable
+        <DataTable userSearchResource="applications"
           columns={columns}
           data={applications}
           rowKey="id"
@@ -142,7 +142,7 @@ export const ApplicationsModule = defineComponent({
           numericSearchKey="userId"
           exactSearchKeys={['id']}
           searchKeys={['userName']}
-          searchPlaceholder="申请编号 / 用户编号 / 姓名"
+          searchPlaceholder="申请编号 / 手机号"
           filters={[
             {
               key: 'status',

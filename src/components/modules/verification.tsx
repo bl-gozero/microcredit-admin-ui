@@ -80,7 +80,8 @@ export const VerificationModule = defineComponent({
       const columns: Column<V>[] = [
         { key: 'id', header: '认证编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
-        { key: 'userName', header: '用户名称' },
+        { key: 'userPhone', header: '手机号' },
+        { key: 'userName', header: '证件姓名' },
         { key: 'docType', header: '证件类型' },
         { key: 'submittedAt', header: '提交时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.submittedAt}</span> },
         { key: 'faceScore', header: '人脸比对', render: (r) => <span class={r.faceScore !== null && r.faceScore < 75 ? 'text-destructive tabular-nums' : 'tabular-nums'}>{r.faceScore ?? '未检测'}</span> },
@@ -100,10 +101,10 @@ export const VerificationModule = defineComponent({
             <TabsTrigger value="abnormal">异常处理（{abnormal.length}）</TabsTrigger>
           </TabsList>
           <TabsContent value="review">
-            <DataTable columns={columns} data={pending} rowKey="id" exportName="待审核认证" searchKeys={['id', 'userId', 'userName']} searchPlaceholder="认证编号 / 用户编号 / 姓名" />
+            <DataTable userSearchResource="verification" columns={columns} data={pending} rowKey="id" exportName="待审核认证" searchKeys={['id', 'userId', 'userName']} searchPlaceholder="认证编号 / 用户编号 / 姓名" />
           </TabsContent>
           <TabsContent value="records">
-            <DataTable
+            <DataTable userSearchResource="verification"
               columns={columns}
               data={rows}
               rowKey="id"
@@ -118,7 +119,7 @@ export const VerificationModule = defineComponent({
           </TabsContent>
           <TabsContent value="abnormal" class="flex flex-col gap-3">
             <Notice tone="danger">此处显示已转人工复核、比对不一致或人脸比对分低于 75 分的记录。</Notice>
-            <DataTable
+            <DataTable userSearchResource="verification"
               columns={[
                 ...columns.slice(0, 3),
                 { key: 'matchResult', header: '异常原因', render: (r: V) => <StatusBadge status={r.matchResult==='不一致'?'信息比对不一致':r.faceScore!==null&&r.faceScore<75?'人脸比对分过低':'人工复核'} /> },

@@ -31,7 +31,7 @@ const UserDetailPage = defineComponent({
               <ArrowLeft data-icon="inline-start" /> 返回用户列表
             </Button>
           </div>
-          <PageHeader title={`${user.name}`} description={`用户编号 ${user.id} · 注册于 ${user.registeredAt}`} actions={<UserAccountActions key={user.id} userId={user.id} initialStatus={user.accountStatus} loanStatus={user.loanStatus} />} />
+          <PageHeader title={user.phone} description={`用户编号 ${user.id} · 注册于 ${user.registeredAt}`} actions={<UserAccountActions key={user.id} userId={user.id} initialStatus={user.accountStatus} loanStatus={user.loanStatus} />} />
 
           <Tabs defaultValue="basic">
             <TabsList>
@@ -50,7 +50,7 @@ const UserDetailPage = defineComponent({
                   <InfoGrid
                     cols={3}
                     items={[
-                      { label: '用户名称', value: user.name },
+                      { label: '真实姓名', value: user.name },
                       { label: '手机号码', value: user.phone },
                       { label: '邮箱地址', value: user.email },
                       { label: '所在国家', value: user.country },

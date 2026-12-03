@@ -21,6 +21,7 @@ export const SupportModule = defineComponent({
       const columns: Column<TK>[] = [
         { key: 'id', header: '工单编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
         { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+        { key: 'userPhone', header: '手机号' },
         { key: 'category', header: '分类' },
         { key: 'title', header: '问题描述', render: (r) => <span class="font-medium">{r.title}</span> },
         { key: 'priority', header: '优先级', render: (r) => <StatusBadge status={`${r.priority}优先级`} /> },
@@ -62,7 +63,7 @@ export const SupportModule = defineComponent({
             <TabsTrigger value="categories">工单分类</TabsTrigger>
           </TabsList>
           <TabsContent value="list">
-            <DataTable
+            <DataTable userSearchResource="support"
               columns={columns}
               data={rows}
               rowKey="id"

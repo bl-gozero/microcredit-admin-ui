@@ -62,6 +62,7 @@ const BillDetail = defineComponent({
 const columns: Column<B>[] = [
   { key: 'id', header: '账单编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
   { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+  { key: 'userPhone', header: '手机号' },
   { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
   { key: 'period', header: '期数' },
   { key: 'principal', header: '本金', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.principal)}</span> },
@@ -79,7 +80,7 @@ export const BillsModule = defineComponent({
   setup() {
     return () => {
       return (
-        <DataTable
+        <DataTable userSearchResource="bills"
           columns={columns}
           data={bills}
           rowKey="id"

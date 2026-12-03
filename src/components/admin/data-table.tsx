@@ -1,7 +1,8 @@
 import { defineComponent, shallowRef, type VNodeChild } from 'vue'
 import { Download, Search } from 'lucide-vue-next'
-import { ElInput, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn } from 'element-plus'
+import { ElInput, ElMessage, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn } from 'element-plus'
 import { Button } from '@/components/ui/button'
+import { searchBusinessUsers } from '@/lib/page-data'
 
 export type Column<T> = {
   key: string
@@ -19,6 +20,31 @@ export const DataTable = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs }) {
     const queryState = shallowRef('')
+    const userQuery = shallowRef('')
+    const matchedUsers = shallowRef<Set<string> | null>(null)
+    const searchingUsers = shallowRef(false)
+    let userSearchSequence = 0
+    async function filterUsers(resource:string) {
+      const sequence=++userSearchSequence
+      const value=userQuery.value.trim()
+      if (!value) {
+        matchedUsers.value=null
+        searchingUsers.value=false
+        return
+      }
+      searchingUsers.value=true
+      try {
+        const ids=await searchBusinessUsers(resource,value)
+        if (sequence===userSearchSequence) {
+          matchedUsers.value=ids
+          setPage(0)
+        }
+      } catch (error) {
+        if (sequence===userSearchSequence) ElMessage.error(error instanceof Error?error.message:'用户查询失败')
+      } finally {
+        if (sequence===userSearchSequence) searchingUsers.value=false
+      }
+    }
     const setQuery = (next: typeof queryState.value | ((previous: typeof queryState.value) => typeof queryState.value)) => {
       queryState.value = typeof next === "function" ? next(queryState.value) : next
     }
@@ -44,6 +70,7 @@ export const DataTable = defineComponent({
   toolbar,
   exportName,
   exportColumns,
+  userSearchResource,
 }: {
   columns: Column<T>[]
   data: T[]
@@ -57,6 +84,7 @@ export const DataTable = defineComponent({
   toolbar?: VNodeChild
   exportName?: string
   exportColumns?: Column<T>[]
+  userSearchResource?: string
 }) {
       const query = queryState.value
       const filterValues = filterValuesState.value
@@ -65,6 +93,7 @@ export const DataTable = defineComponent({
       const filtered = (() => {
         const q = query.trim().toLowerCase()
         return data.filter((row) => {
+          if (matchedUsers.value && !matchedUsers.value.has(String(userSearchResource==='users'?row.id:row.userId))) return false
           if (q) {
             const matches = numericSearchKey && /^\d+$/.test(q)
               ? String(row[numericSearchKey]) === q
@@ -100,6 +129,11 @@ export const DataTable = defineComponent({
         <section class="admin-data-table min-w-0 overflow-hidden rounded-xl border bg-card">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b p-4">
             <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              {userSearchResource ? <form class="flex gap-2" onSubmit={(event:Event)=>{event.preventDefault();void filterUsers(userSearchResource)}}>
+                <ElInput modelValue={userQuery.value} clearable aria-label="按用户查询" placeholder="用户 ID / 手机号 / 邮箱"
+                  {...{'onUpdate:modelValue':(value:string)=>{userQuery.value=value;if(!value)void filterUsers(userSearchResource)}}} />
+                <button type="submit" class="shrink-0 rounded border px-2" disabled={searchingUsers.value}>查找用户</button>
+              </form> : null}
               {searchKeys.length > 0 || exactSearchKeys.length > 0 || numericSearchKey ? (
                 <div class="w-full sm:w-64">
                   <ElInput

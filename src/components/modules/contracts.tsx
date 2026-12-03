@@ -110,6 +110,7 @@ const contractCols: Column<C>[] = [
   { key: 'id', header: '合同编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
   { key: 'applicationId', header: '申请编号', render: (r) => <span class="font-mono text-xs">{r.applicationId}</span> },
   { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+  { key: 'userPhone', header: '手机号' },
   { key: 'amount', header: '借款金额', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.amount)}</span> },
   { key: 'term', header: '期限' },
   { key: 'rate', header: '利率', render: (r) => `${r.rate}%` },
@@ -160,7 +161,7 @@ export const ContractsModule = defineComponent({
             <TabsTrigger value="templates">合同模板</TabsTrigger>
           </TabsList>
           <TabsContent value="list">
-            <DataTable columns={contractCols} data={contracts} rowKey="id" exportName="合同列表" numericSearchKey="id" searchKeys={['id', 'applicationId', 'userId']} filters={[{ key: 'status', label: '状态', options: ['待签署', '已签署'] }]} />
+            <DataTable columns={contractCols} data={contracts} rowKey="id" exportName="合同列表" userSearchResource="contracts" numericSearchKey="id" searchKeys={['id', 'applicationId', 'userId']} filters={[{ key: 'status', label: '状态', options: ['待签署', '已签署'] }]} />
           </TabsContent>
           <TabsContent value="templates">
             <DataTable columns={templateCols} data={contractTemplates} rowKey="id" numericSearchKey="id" searchKeys={['name']} toolbar={<ContractTemplateCreate />} />
