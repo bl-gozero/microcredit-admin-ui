@@ -8,7 +8,7 @@ import { adminAccount, apiData, type PageGrant } from '@/lib/admin-auth'
 import { navGroups } from '@/lib/nav'
 import { recordData } from '@/lib/page-data'
 
-const readOnlyPages = new Set(['/', '/applications', '/bills', '/permissions'])
+const readOnlyPages = new Set(['/', '/bills', '/permissions'])
 
 export const RoleDialog = defineComponent({
   props:{role:Object as PropType<{id:string;name:string}>,disabled:Boolean},

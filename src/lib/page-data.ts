@@ -29,7 +29,7 @@ type Keys = {
 }[keyof Fixture]
 const empty = <K extends Keys>() => shallowReactive([]) as Fixture[K]
 export const products = empty<'products'>(), users = empty<'users'>()
-export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'>&{productId:string;recordId:number})[]>([])
+export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'|'status'>&{productId:string;recordId:number;flowVersion:number;status:string})[]>([])
 export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'faceScore'|'status'> & {
   faceScore: number | null; status: string; state: string; reason: string; reviewedAt: string
 })[]>([]), contracts = empty<'contracts'>(), contractTemplates = empty<'contractTemplates'>()
@@ -67,7 +67,7 @@ export const dashboardStats = reactive({
 const statuses: Record<string,string> = {
   active:'正常', disabled:'已停用', restricted:'受限', closing:'注销中', closed:'已关闭',
   unverified:'未认证', pending:'待审核', reviewing:'审核中', verified:'已认证', rejected:'审核未通过',
-  none:'无贷款', repaying:'还款中', overdue:'已逾期', settled:'已结清', submitted:'已提交',
+  none:'无贷款', repaying:'还款中', overdue:'已逾期', settled:'已结清', submitted:'已提交',authorization_pending:'待授权',
   approved:'审核通过', contract_pending:'待签署合同', signed:'已签署', authorized:'谷歌授权',
   disbursement_failed:'放款失败', funded:'放款成功', open:'待还款', succeeded:'成功', failed:'失败',
   recorded:'成功', posted:'成功', draft:'草稿', shipped:'已发货', withdrawn:'已撤回', resolved:'已解决', allowed:'已放行',
@@ -114,10 +114,6 @@ export function financeWeek() {
   }
   return days
 }
-export function applicationFees(id:string) {
-  const values=raw.get('applications')?.find(r=>r.code===id)?.data
-  return {interest:major(values?.interestMinor),service:major(values?.serviceMinor),audit:major(values?.auditMinor),net:major(values?.netMinor)}
-}
 export function billFees(id:string) {
   const values=recordData('bills',id)?.data
   return {service:major(values?.serviceMinor),audit:major(values?.auditMinor),days:Number(values?.days??7)}
@@ -154,7 +150,8 @@ function adapt(key:string, rows:Row[]) {
         liquidatedDailyRate:number(t?.penaltyDaily)/10**currencyDigits(text(t?.currency,'USD')),liquidatedCapRate:number(t?.penaltyCap)/10**currencyDigits(text(t?.currency,'USD')),termDays:number(t?.termDays??7)})
       break
     }
-    case 'applications': mapRows(applications,rows,r=>({userName:r.userPhone??'—',productId:String(r.data.productId??''),
+    case 'applications': mapRows(applications,rows,r=>({userName:r.userPhone??'—',productId:String(r.data.productId??''),flowVersion:number(r.data.flowVersion),
+      status:r.data.flowVersion===2&&r.status==='submitted'?'待审核':r.data.flowVersion===2&&r.status==='authorized'?'待放款':status(r.status),
       product:r.data.productId ? r.data.productId+'-'+text(raw.get('products')?.find(product=>product.id===r.data.productId)?.title,text(r.data.productName)) : '—',amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',
       appliedAt:date(r.createdAt),device:loanDevice(r.data),assessedLimit:major(r.data.assessedLimitMinor)}));break
     case 'verification': mapRows(verifications,rows,r=>({id:String(r.id),userName:text(r.data.realName),docType:({passport:'护照','identity-card':'身份证','residence-permit':'居留证'} as Record<string,string>)[text(r.data.documentType)]??text(r.data.documentType),
