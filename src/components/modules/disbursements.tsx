@@ -9,6 +9,7 @@ import { disbursements, runLinkedLoanAction } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type D = (typeof disbursements)[number]
+const numberSearchKeys: (keyof D)[] = ['loanId','disbursementCode']
 
 export const DisbursementsModule = defineComponent({
   name: "DisbursementsModule",
@@ -20,10 +21,9 @@ export const DisbursementsModule = defineComponent({
       const rows = rowsState.value
 
       const base: Column<D>[] = [
-        { key: 'id', header: '放款／申请编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
-        { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
-        { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+        { key: 'loanId', header: '申请编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'userPhone', header: '手机号' },
+        { key: 'disbursementCode', header: '放款编号', render: (r) => <span class="font-mono text-xs">{r.disbursementCode}</span> },
         { key: 'amount', header: '借款本金', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.amount)}</span> },
         { key: 'fees', header: '扣除费用', className: 'text-right', render: (r) => <span class="tabular-nums text-muted-foreground">-{money(r.fees)}</span> },
         { key: 'actual', header: '实际到账', className: 'text-right', render: (r) => <span class="font-medium tabular-nums">{money(r.actual)}</span> },
@@ -84,7 +84,7 @@ export const DisbursementsModule = defineComponent({
           </TabsList>
           <TabsContent value="pending" class="flex flex-col gap-3">
             <Notice>放款前置条件：合同已签署、谷歌账户授权已完成。实际到账金额 = 借款本金 − 利息 − 服务费 − 审计费。</Notice>
-            <DataTable userSearchResource="disbursements" columns={withActions} data={pending} rowKey="id" exportName="放款申请" exactSearchKeys={['id']} numericSearchKey="userId" />
+            <DataTable userSearchResource="disbursements" columns={withActions} data={pending} rowKey="id" exportName="放款申请" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 放款编号" />
           </TabsContent>
           <TabsContent value="records">
             <DataTable userSearchResource="disbursements"
@@ -92,7 +92,7 @@ export const DisbursementsModule = defineComponent({
               data={rows}
               rowKey="id"
               exportName="放款记录"
-              exactSearchKeys={['id']} numericSearchKey="userId"
+              exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 放款编号"
               filters={[
                 { key: 'status', label: '状态', options: ['待放款', '放款处理中', '放款成功', '放款失败', '已取消'] },
                 { key: 'channel', label: '渠道', options: ['GCash', 'Maya', '银行转账'] },
@@ -100,7 +100,7 @@ export const DisbursementsModule = defineComponent({
             />
           </TabsContent>
           <TabsContent value="failed">
-            <DataTable userSearchResource="disbursements" columns={withActions} data={failed} rowKey="id" />
+            <DataTable userSearchResource="disbursements" columns={withActions} data={failed} rowKey="id" exportName="放款失败处理" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 放款编号" />
           </TabsContent>
         </Tabs>
       )

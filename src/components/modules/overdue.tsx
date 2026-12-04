@@ -1,12 +1,13 @@
 import { defineComponent, shallowRef } from 'vue'
 import { Bell, Lock } from 'lucide-vue-next'
+import { ElMessage } from 'element-plus'
 import { RecordPreview } from './record-dialogs'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { Notice, StatusBadge } from '@/components/admin/shared'
-import { feeConfig, mutateRow, overdueLoans, refreshAfterWrite } from '@/lib/page-data'
+import { mutateRow, overdueLoans, refreshWrittenResources } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type O = (typeof overdueLoans)[number]
@@ -14,7 +15,7 @@ type O = (typeof overdueLoans)[number]
 const LEVELS = [
   { name: '逾期初期', range: '1–3 天', desc: '短信 / 推送提醒，按日计罚息与违约金' },
   { name: '逾期中期', range: '4 天以上', desc: '客服电话提醒，可发起谷歌账户远程锁机' },
-  { name: '封顶', range: `违约金达本金 ${feeConfig.liquidatedCapRate}%`, desc: '违约金停止累计，罚息继续计算' },
+  { name: '封顶', desc: '违约金停止累计，罚息继续计算' },
 ]
 
 export const OverdueModule = defineComponent({
@@ -27,10 +28,8 @@ export const OverdueModule = defineComponent({
       const rows = rowsState.value
 
       const columns: Column<O>[] = [
-        { key: 'id', header: '账单编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
-        { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
         { key: 'userName', header: '手机号' },
-        { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
+        { key: 'loanId', header: '申请编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'dueDate', header: '到期日期', render: (r) => <span class="tabular-nums text-muted-foreground">{r.dueDate}</span> },
         { key: 'days', header: '逾期天数', className: 'text-right', render: (r) => <span class="font-medium text-destructive tabular-nums">{r.days} 天</span> },
         { key: 'principal', header: '本金', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.principal)}</span> },
@@ -53,7 +52,10 @@ export const OverdueModule = defineComponent({
                 }
                 title={`向 ${r.userName} 发送还款提醒`}
                 requireReason description={`将记录模拟逾期提醒，当前应还 ${money(r.total)}。`}
-                onConfirm={async (reason:string) => {await mutateRow('overdue',r.id,'POST','/remind',{reason}); await refreshAfterWrite('overdue')}}
+                onConfirm={async (reason:string) => {
+                  await mutateRow('overdue',r.id,'POST','/remind',{reason})
+                  if(await refreshWrittenResources('发送成功，列表刷新失败','overdue')) ElMessage.success('发送成功')
+                }}
               />
               <RecordPreview label="远程锁机" title="远程锁机不可用" value="当前环境未接入设备锁机服务。" v-slots={{trigger:()=> <Button variant="ghost" size="icon-sm" aria-label="远程锁机"><Lock /></Button>}} />
             </div>
@@ -69,7 +71,7 @@ export const OverdueModule = defineComponent({
                 <CardHeader class="px-4">
                   <CardTitle class="flex items-center justify-between text-sm">
                     <StatusBadge status={l.name} />
-                    <span class="text-xs font-normal text-muted-foreground">{l.range}</span>
+                    {l.range && <span class="text-xs font-normal text-muted-foreground">{l.range}</span>}
                   </CardTitle>
                 </CardHeader>
                 <CardContent class="px-4 text-xs text-muted-foreground">{l.desc}</CardContent>
@@ -77,14 +79,14 @@ export const OverdueModule = defineComponent({
             ))}
           </div>
           <Notice tone="warning">
-            计费规则：罚息 = 本金 × {feeConfig.penaltyDailyRate}% × 逾期天数；违约金 = 本金 × {feeConfig.liquidatedDailyRate}% × 逾期天数，最高不超过本金的 {feeConfig.liquidatedCapRate}%。
+            计费规则：罚息 = 本金 × 约定日罚息率 × 逾期天数；违约金 = 约定每日违约金 × 逾期天数，违约金封顶后停止累计。
           </Notice>
           <DataTable userSearchResource="overdue"
             columns={columns}
             data={rows}
             rowKey="id"
             exportName="逾期列表"
-            numericSearchKey="id" searchKeys={['userId', 'userName', 'loanId']}
+            exactSearchKeys={['loanId']} searchPlaceholder="申请编号"
             filters={[
               { key: 'level', label: '等级', options: ['逾期初期', '逾期中期', '封顶'] },
               { key: 'status', label: '状态', options: ['待处理', '已提醒', '已锁机', '协商中'] },

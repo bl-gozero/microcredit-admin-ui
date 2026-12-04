@@ -1,5 +1,5 @@
 import { defineComponent, reactive, shallowRef } from 'vue'
-import { Send } from 'lucide-vue-next'
+import { Plus, Send } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,13 +11,56 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { confirmChange, messageRecords, messageTemplates, refreshAfterWrite, saveRecordData } from '@/lib/page-data'
+import { messageRecords, messageTemplates, recordData, refreshAfterWrite } from '@/lib/page-data'
 
 import { apiData, canOperatePage } from '@/lib/admin-auth'
-import { TemplateBodyEditor } from './record-dialogs'
 
 type MT = (typeof messageTemplates)[number]
 type MR = (typeof messageRecords)[number]
+
+const MessageTemplateEditor = defineComponent({
+  props: { template: Object as () => MT },
+  setup(props) {
+    const form = reactive({ name: '', trigger: '', channel: '', content: '' })
+    function reset() {
+      const row = props.template && recordData('message-templates', props.template.id)
+      Object.assign(form, {
+        name: row?.title ?? '',
+        trigger: String(row?.data.trigger ?? ''),
+        channel: String(row?.data.channel ?? ''),
+        content: String(row?.data.content ?? ''),
+      })
+    }
+    async function save(reason: string) {
+      const { name, trigger, channel, content } = form
+      if (![name, trigger, channel, content].every(value => value.trim())) {
+        throw new Error('请填写模板名称、触发方式、发送渠道和正文')
+      }
+      const path = props.template ? 'message-templates/' + props.template.id : 'message-templates'
+      await apiData(path, props.template ? 'PATCH' : 'POST', {
+        title: name, data: { trigger, channel, content }, reason,
+      })
+      void refreshAfterWrite('message-templates')
+    }
+    return () => (
+      <ActionDialog
+        trigger={props.template
+          ? <Button variant="ghost" size="sm" onClick={reset}>编辑</Button>
+          : <Button size="sm" onClick={reset}><Plus data-icon="inline-start" />新增模板</Button>}
+        title={props.template ? '编辑消息模板' : '新增消息模板'}
+        description={props.template ? '修改模板内容，保留当前启停状态。' : '新模板保存后默认停用。'}
+        requireReason confirmLabel="保存" onConfirm={save}
+      >
+        <div class="grid gap-3">
+          <Label class="grid gap-1.5">模板名称<Input maxlength={160} value={form.name} onValueChange={(v:string) => { form.name = v }} /></Label>
+          <Label class="grid gap-1.5">触发方式<Input maxlength={80} value={form.trigger} onValueChange={(v:string) => { form.trigger = v }} placeholder="例如：系统自动" /></Label>
+          <Label class="grid gap-1.5">发送渠道<Input maxlength={80} value={form.channel} onValueChange={(v:string) => { form.channel = v }} placeholder="例如：短信 / 推送" /></Label>
+          <Label class="grid gap-1.5">正文<Textarea rows={4} maxlength={2000} value={form.content} onValueChange={(v:string) => { form.content = v }} /></Label>
+        </div>
+      </ActionDialog>
+    )
+  },
+})
 
 const recordCols: Column<MR>[] = [
   { key: 'id', header: '消息编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -116,20 +159,43 @@ export const MessagesModule = defineComponent({
         {
           key: 'status',
           header: '启用',
-          render: (r) => (
-            <Switch
-              checked={r.status === '已启用'}
-              disabled={!canOperatePage()}
-              aria-label={`启用模板 ${r.name}`}
-              onCheckedChange={(v: boolean) => confirmChange(reason=>saveRecordData('message-templates',r.id,{},reason,undefined,v?'active':'disabled'))}
+          render: (r) => {
+            const enabled = r.status === '已启用'
+            const action = enabled ? '停用' : '启用'
+            if (!canOperatePage()) return <Switch checked={enabled} disabled aria-label={`模板状态 ${r.name}`} />
+            return <ActionDialog
+              trigger={<button type="button" role="switch" aria-checked={enabled} aria-label={`${action}模板 ${r.name}`}
+                class={`size-4 rounded border text-xs leading-none focus-visible:ring-2 ${enabled ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>
+                {enabled ? '✓' : ''}
+              </button>}
+              title={`确认${action}模板`} requireReason
+              onConfirm={async (reason:string) => {
+                await apiData(`message-templates/${r.id}/status`, 'POST', { reason, status: enabled ? 'disabled' : 'active' })
+                const index = messageTemplates.findIndex(template => template.id === r.id)
+                if (index >= 0) messageTemplates.splice(index, 1, { ...r, status: enabled ? '已停用' : '已启用' })
+                void refreshAfterWrite('message-templates')
+              }}
             />
-          ),
+          },
         },
         {
           key: 'actions',
           header: '操作',
           className: 'text-right',
-          render: (r) => <TemplateBodyEditor resource="message-templates" code={r.id} title="编辑消息模板" />,
+          render: (r) => canOperatePage() && <div class="flex justify-end gap-1">
+            <MessageTemplateEditor template={r} />
+            <ActionDialog
+              trigger={<Button variant="ghost" size="sm" class="text-destructive">删除</Button>}
+              title="删除消息模板" description={`确认删除「${r.name}」？历史发送记录仍可查看。`}
+              destructive requireReason confirmLabel="删除"
+              onConfirm={async (reason:string) => {
+                await apiData(`message-templates/${r.id}/archive`, 'POST', { reason })
+                const index = messageTemplates.findIndex(template => template.id === r.id)
+                if (index >= 0) messageTemplates.splice(index, 1)
+                void refreshAfterWrite('message-templates')
+              }}
+            />
+          </div>,
         },
       ]
       return (
@@ -140,7 +206,7 @@ export const MessagesModule = defineComponent({
             <TabsTrigger value="records">发送记录</TabsTrigger>
           </TabsList>
           <TabsContent value="templates">
-            <DataTable columns={tplCols} data={templates} rowKey="id" numericSearchKey="id" searchKeys={['name']} />
+            <DataTable columns={tplCols} data={templates} rowKey="id" numericSearchKey="id" searchKeys={['name']} toolbar={canOperatePage() ? <MessageTemplateEditor /> : undefined} />
           </TabsContent>
           <TabsContent value="send">
             <Composer />

@@ -19,9 +19,9 @@ const BillDetail = defineComponent({
           <SheetTrigger render={<Button variant="link" size="sm" class="h-auto p-0" />}>账单详情</SheetTrigger>
           <SheetContent class="w-full overflow-y-auto sm:max-w-lg">
             <SheetHeader>
-              <SheetTitle>账单 {row.id}</SheetTitle>
+              <SheetTitle>账单详情</SheetTitle>
               <SheetDescription>
-                贷款 {row.loanId} · 用户 {row.userId}
+                申请编号 {row.loanId}
               </SheetDescription>
             </SheetHeader>
             <div class="flex flex-col gap-5 px-4 pb-6">
@@ -60,10 +60,8 @@ const BillDetail = defineComponent({
 })
 
 const columns: Column<B>[] = [
-  { key: 'id', header: '账单编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
-  { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
   { key: 'userPhone', header: '手机号' },
-  { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
+  { key: 'loanId', header: '申请编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
   { key: 'period', header: '期数' },
   { key: 'principal', header: '本金', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.principal)}</span> },
   { key: 'interest', header: '利息', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.interest)}</span> },
@@ -85,7 +83,7 @@ export const BillsModule = defineComponent({
           data={bills}
           rowKey="id"
           exportName="账单列表"
-          numericSearchKey="id" searchKeys={['id', 'userId', 'loanId']}
+          exactSearchKeys={['loanId']} searchPlaceholder="申请编号"
           filters={[{ key: 'status', label: '状态', options: ['待还款', '部分还款', '已结清', '已逾期'] }]}
         />
       )

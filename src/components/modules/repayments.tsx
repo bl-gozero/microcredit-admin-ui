@@ -10,6 +10,7 @@ import { repayments, runLinkedLoanAction } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type R = (typeof repayments)[number]
+const numberSearchKeys: (keyof R)[] = ['loanId','repaymentCode','txId']
 
 export const RepaymentsModule = defineComponent({
   name: "RepaymentsModule",
@@ -21,10 +22,9 @@ export const RepaymentsModule = defineComponent({
       const rows = rowsState.value
 
       const base: Column<R>[] = [
-        { key: 'id', header: '还款／申请编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
-        { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
+        { key: 'loanId', header: '申请编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
         { key: 'userPhone', header: '手机号' },
-        { key: 'loanId', header: '贷款编号', render: (r) => <span class="font-mono text-xs">{r.loanId}</span> },
+        { key: 'repaymentCode', header: '还款编号', render: (r) => <span class="font-mono text-xs">{r.repaymentCode}</span> },
         { key: 'due', header: '应还金额', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.due)}</span> },
         { key: 'paid', header: '实还金额', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.paid)}</span> },
         { key: 'paidAt', header: '还款时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.paidAt}</span> },
@@ -33,13 +33,14 @@ export const RepaymentsModule = defineComponent({
         {
           key: 'status',
           header: '还款状态',
-          render: (r) => (
-            <div class="flex items-center gap-1.5">
-              <StatusBadge status={r.status} />
-              {r.early ? <Badge variant="outline">提前还款</Badge> : null}
-            </div>
-          ),
+          render: (r) => <StatusBadge status={r.status} />,
         },
+      ]
+      const recordColumns: Column<R>[] = [
+        ...base,
+        { key:'repaymentType', header:'还款类型', render:(r)=>r.early
+          ? <Badge variant="secondary" class="whitespace-nowrap bg-primary/10 text-primary">{r.repaymentType}</Badge>
+          : <span class="whitespace-nowrap text-muted-foreground">{r.repaymentType}</span> },
       ]
 
       const anomalyCols: Column<R>[] = [
@@ -80,11 +81,11 @@ export const RepaymentsModule = defineComponent({
           </TabsList>
           <TabsContent value="records">
             <DataTable userSearchResource="repayments"
-              columns={base}
+              columns={recordColumns}
               data={rows}
               rowKey="id"
               exportName="还款记录"
-              exactSearchKeys={['id', 'txId']} numericSearchKey="userId"
+              exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 还款编号 / 交易流水"
               filters={[
                 { key: 'status', label: '状态', options: ['待还款', '处理中', '已还款', '还款失败', '已逾期', '已退款'] },
                 { key: 'method', label: '方式', options: ['GCash', 'Maya', '7-Eleven', '银行转账'] },
@@ -92,10 +93,10 @@ export const RepaymentsModule = defineComponent({
             />
           </TabsContent>
           <TabsContent value="early">
-            <DataTable userSearchResource="repayments" columns={base} data={early} rowKey="id" exportName="提前还款" exactSearchKeys={['id']} numericSearchKey="userId" />
+            <DataTable userSearchResource="repayments" columns={base} data={early} rowKey="id" exportName="提前还款" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 还款编号 / 交易流水" />
           </TabsContent>
           <TabsContent value="anomaly">
-            <DataTable userSearchResource="repayments" columns={anomalyCols} data={anomalies} rowKey="id" exactSearchKeys={['id']} numericSearchKey="userId" />
+            <DataTable userSearchResource="repayments" columns={anomalyCols} data={anomalies} rowKey="id" exportName="还款异常" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 还款编号 / 交易流水" />
           </TabsContent>
         </Tabs>
       )

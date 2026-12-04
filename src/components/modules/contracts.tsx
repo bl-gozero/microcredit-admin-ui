@@ -161,7 +161,7 @@ export const ContractsModule = defineComponent({
             <TabsTrigger value="templates">合同模板</TabsTrigger>
           </TabsList>
           <TabsContent value="list">
-            <DataTable columns={contractCols} data={contracts} rowKey="id" exportName="合同列表" userSearchResource="contracts" numericSearchKey="id" searchKeys={['id', 'applicationId', 'userId']} filters={[{ key: 'status', label: '状态', options: ['待签署', '已签署'] }]} />
+            <DataTable columns={contractCols} data={contracts} rowKey="id" exportName="合同列表" userSearchResource="contracts" numericSearchKey="id" exactSearchKeys={['applicationId']} searchPlaceholder="合同编号 / 申请编号" filters={[{ key: 'status', label: '状态', options: ['待签署', '已签署'] }]} />
           </TabsContent>
           <TabsContent value="templates">
             <DataTable columns={templateCols} data={contractTemplates} rowKey="id" numericSearchKey="id" searchKeys={['name']} toolbar={<ContractTemplateCreate />} />

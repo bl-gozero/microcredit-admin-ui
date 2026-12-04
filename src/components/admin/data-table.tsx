@@ -70,6 +70,7 @@ export const DataTable = defineComponent({
   toolbar,
   exportName,
   exportColumns,
+  emptyText = '暂无符合条件的数据',
   userSearchResource,
 }: {
   columns: Column<T>[]
@@ -84,6 +85,7 @@ export const DataTable = defineComponent({
   toolbar?: VNodeChild
   exportName?: string
   exportColumns?: Column<T>[]
+  emptyText?: string
   userSearchResource?: string
 }) {
       const query = queryState.value
@@ -173,7 +175,7 @@ export const DataTable = defineComponent({
               </Button>
             </div>
           </div>
-          <ElTable data={rows} rowKey={(row: T) => String(row[rowKey])} emptyText="暂无符合条件的数据">
+          <ElTable data={rows} rowKey={(row: T) => String(row[rowKey])} emptyText={emptyText}>
             {columns.map(column => (
               <ElTableColumn
                 key={column.key}

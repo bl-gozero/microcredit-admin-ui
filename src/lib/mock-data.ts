@@ -93,7 +93,7 @@ export const products = [
   { id: 'P0001', name: '7天极速贷', type: '现金贷', min: 500, max: 6000, term: '7天', rate: 10, repayment: '到期一次性还款', status: '已上线', createdAt: '2025-10-08 09:20', sort: 1 },
   { id: 'P0002', name: '新客专享贷', type: '现金贷', min: 300, max: 2000, term: '7天', rate: 8, repayment: '到期一次性还款', status: '已上线', createdAt: '2025-11-02 14:12', sort: 2 },
   { id: 'P0003', name: '复借提额贷', type: '现金贷', min: 1000, max: 8000, term: '7天', rate: 9, repayment: '到期一次性还款', status: '待审核', createdAt: '2025-12-20 11:05', sort: 3 },
-  { id: 'P0004', name: '节日特惠贷', type: '活动产品', min: 500, max: 3000, term: '7天', rate: 7, repayment: '到期一次性还款', status: '草稿', createdAt: '2026-01-05 16:40', sort: 4 },
+  { id: 'P0004', name: '节日特惠贷', type: '现金贷', min: 500, max: 3000, term: '7天', rate: 7, repayment: '到期一次性还款', status: '草稿', createdAt: '2026-01-05 16:40', sort: 4 },
   { id: 'P0005', name: '旧版小额贷', type: '现金贷', min: 200, max: 1000, term: '7天', rate: 12, repayment: '到期一次性还款', status: '已下线', createdAt: '2025-06-15 10:00', sort: 5 },
 ]
 
@@ -241,7 +241,6 @@ export const transactions = Array.from({ length: 32 }, (_, i) => {
     time: dateOffset(Math.floor(i / 3)),
     channel: pick(['GCash', 'Maya', '7-Eleven', '银行转账']),
     status: pick(['成功', '成功', '成功', '处理中', '失败'] as const),
-    voucher: `VCH-${between(10000, 99999)}`,
   }
 })
 

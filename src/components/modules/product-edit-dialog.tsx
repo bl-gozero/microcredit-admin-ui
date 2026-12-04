@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { currencyDigits, loadProduct, saveProductProfile } from '@/lib/page-data'
-import { ProductDays, ProductOption, productOptions, validProductDays } from './product-fields'
+import { ProductDays, ProductOption, ProductRegion, productOptions, validProductDays } from './product-fields'
 
 const fields = [
   ['name','产品名称',160], ['min','最低借款金额',20],
@@ -16,7 +16,7 @@ export const ProductEditDialog = defineComponent({
   props: { code: { type: String, required: true } },
   emits: { close: () => true },
   setup(props,{emit}) {
-    const form=ref({name:'',type:'',min:'',max:'',sort:'0',region:'',description:'',reason:'',termDays:'7',repayment:'到期一次性还款'})
+    const form=ref({name:'',min:'',max:'',sort:'0',region:'',description:'',reason:'',termDays:'7',repayment:'到期一次性还款'})
     const currency=ref('')
     const digits=ref(2)
     const id=ref(0)
@@ -40,7 +40,7 @@ export const ProductEditDialog = defineComponent({
         digits.value=currencyDigits(currency.value)
         const amount=(value:unknown)=>typeof value==='number'?(value/10**digits.value).toFixed(digits.value):''
         form.value={
-          name:row.title,type:String(values.type??'现金贷'),min:amount(values.min),max:amount(values.max),
+          name:row.title,min:amount(values.min),max:amount(values.max),
           sort:String(values.sort??0),region:String(values.region??''),description:String(values.description??''),reason:'',
           termDays:String(values.termDays??7),repayment:String(values.repayment||'到期一次性还款'),
         }
@@ -56,10 +56,10 @@ export const ProductEditDialog = defineComponent({
       event.preventDefault()
       if(!id.value||saving.value)return
       const input=Object.fromEntries(Object.entries(form.value).map(([key,value])=>[key,value.trim()]))
-      const {name,type,min,max,sort,reason}=input
+      const {name,min,max,sort,reason}=input
       const isAmount=(value:string)=>/^\d+(?:\.\d+)?$/.test(value)&&Number(value)>0&&
         (value.split('.')[1]?.length??0)<=digits.value
-      if(!name||!type||!reason){error.value='请填写产品名称、类型和修改原因';return}
+      if(!name||!reason){error.value='请填写产品名称和修改原因';return}
       if(!isAmount(min)||!isAmount(max)||Number(min)>Number(max)){
         error.value=`请输入有效金额（最多 ${digits.value} 位小数），最低金额不能高于最高金额`;return
       }
@@ -68,7 +68,7 @@ export const ProductEditDialog = defineComponent({
       saving.value=true
       error.value=''
       try {
-        await saveProductProfile(id.value,{...input,sort:Number(sort),termDays:Number(input.termDays)})
+        await saveProductProfile(id.value,{...input,region:form.value.region,sort:Number(sort),termDays:Number(input.termDays)})
         emit('close')
       } catch(e) { error.value=e instanceof Error?e.message:'保存失败，请重试' }
       finally {saving.value=false}
@@ -94,9 +94,9 @@ export const ProductEditDialog = defineComponent({
                 onValueChange={(value:string)=>{form.value[key]=value}} />
             </div>)}
             <ProductDays id="edit-product-term" value={form.value.termDays} disabled={saving.value} onChange={v=>{form.value.termDays=v}} />
-            <ProductOption id="edit-product-type" label="产品类型" value={form.value.type} options={productOptions.type} disabled={saving.value} onChange={v=>{form.value.type=v}} />
+            <div class="grid gap-1.5"><Label for="edit-product-type">产品类型</Label><Input id="edit-product-type" value="现金贷" readonly /></div>
             <ProductOption id="edit-product-repayment" label="还款方式" value={form.value.repayment} options={productOptions.repayment} disabled={saving.value} onChange={v=>{form.value.repayment=v}} />
-            <ProductOption id="edit-product-region" label="适用国家／地区" value={form.value.region} options={productOptions.region} optional disabled={saving.value} onChange={v=>{form.value.region=v}} />
+            <ProductRegion id="edit-product-region" open={!!props.code} value={form.value.region} disabled={saving.value} onChange={(v:string)=>{form.value.region=v}} />
           </div>
           <div class="flex flex-col gap-1.5">
             <Label for="edit-product-description">产品描述 / 申请条件</Label>

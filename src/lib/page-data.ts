@@ -1,4 +1,4 @@
-import { h, reactive, shallowReactive } from 'vue'
+import { h, reactive, shallowReactive, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { adminAccount, apiData, canViewPage } from './admin-auth'
 import type * as Shapes from './mock-data'
@@ -11,6 +11,8 @@ interface Row {
   userId: number | null
   userPhone?: string
   parentId: number | null
+  applicationCode?: string
+  pendingApplication?: boolean
   amountMinor: number | null
   currency: string
   data: Record<string, unknown>
@@ -33,8 +35,8 @@ export const applications = shallowReactive<(Omit<Fixture['applications'][number
 export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'faceScore'|'status'> & {
   faceScore: number | null; status: string; state: string; reason: string; reviewedAt: string
 })[]>([]), contracts = empty<'contracts'>(), contractTemplates = empty<'contractTemplates'>()
-export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null})[]>([])
-export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null})[]>([])
+export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null;disbursementCode:string})[]>([])
+export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null;repaymentCode:string;repaymentType:string})[]>([])
 export const bills = empty<'bills'>()
 export const overdueLoans = shallowReactive<(Fixture['overdueLoans'][number]&{id:string})[]>([]), transactions = empty<'transactions'>(), reconAnomalies = empty<'reconAnomalies'>()
 export const messageTemplates = empty<'messageTemplates'>(), messageRecords = empty<'messageRecords'>(), tickets = empty<'tickets'>()
@@ -47,7 +49,7 @@ export const riskRules = shallowReactive<(Fixture['riskRules'][number] & {record
 export const riskWarnings = empty<'riskWarnings'>(), phoneModels = empty<'phoneModels'>()
 export const dashboardTrend = empty<'dashboardTrend'>()
 export const systemSettings = reactive<Record<string,unknown>>({})
-export const paymentChannels = shallowReactive<{code:string; name:string; type:string; scope:string; fee:string; enabled:boolean}[]>([])
+export const paymentChannels = shallowReactive<{id:number; code:string; name:string; type:string; scope:string; fee:string; enabled:boolean}[]>([])
 export const COUNTRIES = ['菲律宾', '印度尼西亚', '墨西哥', '巴基斯坦', '尼日利亚'] as const
 export const APPLICATION_FLOW = ['已提交', '审核中', '审核通过', '待签署合同', '谷歌授权', '放款处理中', '放款成功'] as const
 export const TICKET_CATEGORIES = ['注册登录问题', '身份认证问题', '贷款申请问题', '审核进度问题', '放款问题', '还款问题', '账单问题', '账户安全问题', '投诉及建议'] as const
@@ -93,27 +95,17 @@ function user(row: UserRow) {
 }
 const asText = (value:unknown) => value == null ? '—' : typeof value === 'string' ? value : JSON.stringify(value)
 const raw = new Map<string,Row[]>()
-const calendar = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'})
-export function financeWeek() {
-  const end = new Date(calendar.format(new Date())+'T00:00:00Z')
-  const days = Array.from({length:7},(_,i)=>{
-    const day = new Date(end)
-    day.setUTCDate(day.getUTCDate()+i-6)
-    return {date:day.toISOString().slice(0,10),disbursed:0,repaid:0}
-  })
-  const rows = (raw.get('finance')??[]).filter(r=>r.status==='posted'&&r.amountMinor!==null)
-    .map(r=>({row:r,day:days.find(d=>d.date===calendar.format(new Date(r.createdAt)))}))
-    .filter(entry=>entry.day)
-  if(new Set(rows.map(entry=>entry.row.currency)).size>1){
-    return days.map(day=>({...day,disbursed:Number.NaN,repaid:Number.NaN}))
-  }
-  for(const {row,day} of rows) {
-    if(!day||row.amountMinor===null) continue
-    if(row.amountMinor<0) day.disbursed+=-row.amountMinor/100
-    else day.repaid+=row.amountMinor/100
-  }
-  return days
+export interface FinanceAmounts {
+  currency:string
+  outstandingPrincipalMinor:number
+  interestMinor:number
+  serviceMinor:number
+  auditMinor:number
+  overdueMinor:number
+  penaltyMinor:number
+  days:{date:string;disbursedMinor:number;repaidMinor:number}[]
 }
+export const financeSummary = shallowRef<FinanceAmounts[] | null>(null)
 export function billFees(id:string) {
   const values=recordData('bills',id)?.data
   return {service:major(values?.serviceMinor),audit:major(values?.auditMinor),days:Number(values?.days??7)}
@@ -131,17 +123,17 @@ function mapRows<T>(target:T[], rows:Row[], map?:(row:Row)=>object) {
 function adapt(key:string, rows:Row[]) {
   const principal = (r:Row) => major(r.data.principalMinor ?? r.amountMinor)
   const terms = (r:Row) => (r.data.terms ?? {}) as Record<string, unknown>
-  const loanId = (r:Row) => r.parentId == null ? '—' : String(r.parentId)
+  const applicationCode = (r:Row) => r.applicationCode || '—'
   const active = (r:Row) => r.status==='active'
   if(key==='disbursements'||key==='repayments'){
     const disbursing=key==='disbursements'
     const queued=(raw.get('applications')??[]).filter(row=>row.status===(disbursing?'authorized':'funded'))
-    rows=[...queued.map(row=>({...row,parentId:row.id,
+    rows=[...queued.map(row=>({...row,parentId:row.id,applicationCode:row.code,pendingApplication:true,
       amountMinor:typeof row.data.principalMinor==='number'?row.data.principalMinor:row.amountMinor,status:'queued'})),...rows]
   }
   switch(key) {
     case 'products': {
-      mapRows(products,rows,r=>({id:String(r.id),type:text(r.data.type,'现金贷'),min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'USD')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'USD')),term:String(r.data.days??r.data.termDays??7)+'天',
+      mapRows(products,rows,r=>({id:String(r.id),type:'现金贷',min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'USD')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'USD')),term:String(r.data.days??r.data.termDays??7)+'天',
         rate:number(r.data.interestBps)/100,repayment:text(r.data.repayment,'到期一次性还款'),
         status:active(r)?'已上线':r.status==='disabled'?'已下线':status(r.status),sort:number(r.data.sort)}))
       const t=rows.find(active)?.data
@@ -158,30 +150,34 @@ function adapt(key:string, rows:Row[]) {
       submittedAt:date(r.createdAt),reviewer:text(r.data.reviewer),faceScore:typeof r.data.faceScore==='number'?r.data.faceScore:null,docExpiry:text(r.data.docExpiry),
       matchResult:text(r.data.matchResult,'未检测'),state:r.status,reason:text(r.data.reason),reviewedAt:date(typeof r.data.reviewedAt==='string'?r.data.reviewedAt:null),
       status:({verified:'审核通过',rejected:'审核失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[r.status]??status(r.status)}));break
-    case 'contracts': mapRows(contracts,rows,r=>({id:String(r.id),applicationId:loanId(r),amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',rate:number(terms(r).interestBps)/100,
+    case 'contracts': mapRows(contracts,rows,r=>({id:String(r.id),applicationId:applicationCode(r),amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',rate:number(terms(r).interestBps)/100,
       status:r.status==='pending'?'待签署':status(r.status),signedAt:r.status==='signed'?date(r.updatedAt):'—',
       template:typeof r.data.contractTemplateId==='number'?[r.data.contractTemplateId,text(r.data.templateName,'')].filter(Boolean).join(' - '):'—'}));break
     case 'contract-templates':mapRows(contractTemplates,rows,r=>({id:String(r.id),products:text(r.data.products),version:text(r.data.version),
       review:text(r.data.review),status:active(r)?'已启用':status(r.status)}));break
-    case 'disbursements':mapRows(disbursements,rows,r=>({loanId:loanId(r),amount:principal(r),fees:principal(r)-major(r.data.netMinor),
+    case 'disbursements':mapRows(disbursements,rows,r=>({loanId:applicationCode(r),disbursementCode:r.pendingApplication?'—':r.code||'—',amount:principal(r),fees:principal(r)-major(r.data.netMinor),
       applicationId:r.parentId,actual:r.status==='queued'?major(r.data.netMinor):r.status==='succeeded'?major(r.amountMinor):0,account:text(r.data.account),appliedAt:date(r.createdAt),
       status:r.status==='succeeded'?'放款成功':r.status==='failed'?'放款失败':r.status==='queued'?'待放款':status(r.status),channel:text(r.data.channel,'模拟渠道')}));break
-    case 'repayments':mapRows(repayments,rows,r=>({applicationId:r.parentId,loanId:loanId(r),due:major(r.amountMinor),paid:r.status==='succeeded'?major(r.amountMinor):0,
-      paidAt:r.status==='succeeded'?date(r.updatedAt):'—',method:text(r.data.channel,'模拟渠道'),txId:r.status==='queued'?'—':r.code,
-      status:r.status==='succeeded'?'已还款':r.status==='failed'?'还款失败':r.status==='queued'?'待还款':status(r.status),
-      early:r.status==='succeeded'&&Date.parse(r.updatedAt)/1000<number(r.data.dueUnix)}));break
-    case 'bills':mapRows(bills,rows,r=>({id:String(r.id),loanId:loanId(r),period:'1/1',principal:principal(r),interest:major(r.data.interestMinor),
+    case 'repayments':mapRows(repayments,rows,r=>{
+      const completed=r.status==='succeeded'
+      const early=completed&&Date.parse(r.updatedAt)/1000<number(r.data.dueUnix)
+      return {applicationId:r.parentId,loanId:applicationCode(r),repaymentCode:r.pendingApplication?'—':r.code||'—',due:major(r.amountMinor),paid:completed?major(r.amountMinor):0,
+        paidAt:completed?date(r.updatedAt):'—',method:text(r.data.channel,'模拟渠道'),txId:text(r.data.transactionId),
+        status:completed?'已还款':r.status==='failed'?'还款失败':r.status==='queued'?'待还款':status(r.status),
+        early,repaymentType:completed?(early?'提前还款':'正常还款'):'—'}
+    });break
+    case 'bills':mapRows(bills,rows,r=>({id:String(r.id),loanId:applicationCode(r),period:'1/1',principal:principal(r),interest:major(r.data.interestMinor),
       otherFees:major(r.data.serviceMinor)+major(r.data.auditMinor),total:major(r.amountMinor),dueDate:dueDate(number(r.data.dueUnix)),
       status:r.status==='open'&&number(r.data.dueUnix)<Date.now()/1000?'已逾期':status(r.status)}));break
     case 'overdue':mapRows(overdueLoans,rows,r=>{
       const days=Math.max(1,Math.ceil((Date.now()/1000-number(r.data.dueUnix))/86400))
       const p=principal(r), t=terms(r), penalty=Math.round(p*number(t.overdueBps))/10000*days, liquidated=Math.min(major(t.penaltyDaily)*days,major(t.penaltyCap))
-      return {id:String(r.id),userName:r.userPhone??'—',loanId:loanId(r),dueDate:dueDate(number(r.data.dueUnix)),days,principal:p,penalty,liquidated,
+      return {id:String(r.id),userName:r.userPhone??'—',loanId:applicationCode(r),dueDate:dueDate(number(r.data.dueUnix)),days,principal:p,penalty,liquidated,
         total:p+penalty+liquidated,level:liquidated>=major(t.penaltyCap)?'封顶':days<=3?'逾期初期':'逾期中期',status:r.data.reminded?'已提醒':'待处理',device:loanDevice(r.data)}
     });break
-    case 'finance':mapRows(transactions,rows,r=>({bizId:loanId(r),type:(r.amountMinor??0)<0?'贷款放款':'用户还款',
-      amount:Math.abs(major(r.amountMinor)),direction:(r.amountMinor??0)<0?'支出':'收入',time:date(r.createdAt),channel:'模拟渠道',voucher:r.code}));break
-    case 'reconciliation':mapRows(reconAnomalies,rows,r=>({id:String(r.id),date:date(r.createdAt),type:text(r.data.type),bizId:loanId(r),
+    case 'finance':mapRows(transactions,rows,r=>({id:String(r.id),bizId:applicationCode(r),type:(r.amountMinor??0)<0?'贷款放款':'用户还款',
+      amount:Math.abs(major(r.amountMinor)),direction:(r.amountMinor??0)<0?'支出':'收入',time:date(r.createdAt),channel:'模拟渠道'}));break
+    case 'reconciliation':mapRows(reconAnomalies,rows,r=>({id:String(r.id),date:date(r.createdAt),type:text(r.data.type),bizId:r.parentId == null ? '—' : String(r.parentId),
       internal:major(r.data.internalMinor),channel:major(r.data.channelMinor),diff:major(r.data.diffMinor),status:r.status==='resolved'?'已解决':'待处理'}));break
     case 'message-templates':mapRows(messageTemplates,rows,r=>({id:String(r.id),trigger:text(r.data.trigger),channel:text(r.data.channel),status:active(r)?'已启用':status(r.status)}));break
     case 'messages':mapRows(messageRecords,rows,r=>({id:String(r.id),type:r.title,sentAt:date(r.createdAt),channel:text(r.data.channel,'模拟渠道'),
@@ -208,9 +204,10 @@ function adapt(key:string, rows:Row[]) {
       dateFormat:text(r.data.dateFormat),tz:text(r.data.tz),products:number(r.data.products),enabled:active(r)}));break
     case 'settings':
       Object.keys(systemSettings).forEach(key=>delete systemSettings[key])
-      Object.assign(systemSettings,rows.find(r=>r.code==='platform')?.data)
-      replace(paymentChannels,rows.filter(r=>r.data.kind==='payment-channel').map(r=>({
-        code:r.code,name:r.title,type:text(r.data.type),scope:text(r.data.scope),fee:text(r.data.fee),enabled:active(r),
+      Object.assign(systemSettings,rows.find(r=>r.code==='platform')?.data);break
+    case 'payment-channels':
+      replace(paymentChannels,rows.map(r=>({
+        id:r.id,code:r.code,name:r.title,type:text(r.data.type),scope:text(r.data.scope),fee:text(r.data.fee),enabled:active(r),
       })));break
     case 'risk':mapRows(riskRules,rows.filter(r=>(r.data.kind==='rule'||!r.data.kind)&&r.status!=='deleted'),r=>({id:String(r.id),desc:text(r.data.description),action:text(r.data.action),
       hits:number(r.data.hits),enabled:active(r)}));mapRows(riskWarnings,rows.filter(r=>r.data.kind==='warning'),r=>({
@@ -276,10 +273,10 @@ async function overview(query:Record<string,string>={}) {
 }
 const routes:Record<string,string[]> = {
   users:['users'],applications:['applications','products','users'],bills:['bills','products'],
-  contracts:['contracts','contract-templates'],disbursements:['applications','disbursements'],finance:['finance','reconciliation','overview'],
+  contracts:['contracts','contract-templates'],disbursements:['applications','disbursements'],finance:['finance','reconciliation','finance-summary'],
   messages:['messages','message-templates'],operations:['operations'],overdue:['overdue','products','users'],
   permissions:['admins','permissions','roles','audit'],products:['products'],repayments:['applications','repayments'],
-  review:['phone-models'],risk:['risk'],settings:['regions','settings'],support:['support'],verification:['verification','users'],
+  review:['phone-models'],risk:['risk'],settings:['regions','settings','payment-channels'],support:['support'],verification:['verification','users'],
 }
 
 let pageSequence = 0
@@ -298,6 +295,12 @@ export async function loadPageData(path:string) {
   })
   const result=await Promise.allSettled(keys.map(async key=>{
     if (key==='overview') return overview()
+    if (key==='finance-summary') {
+      financeSummary.value=null
+      const result=await apiData<{items:FinanceAmounts[]}>('finance/summary')
+      if(current()) financeSummary.value=result.items
+      return
+    }
     if (key==='users') {
       const rows=await loadAll<UserRow>('users').catch(error=>{if(current())replace(users,[]);throw error})
       if(current())replace(users, rows.map(user))
@@ -386,14 +389,30 @@ export function recordData(key:string, identifier:string|number) {
 }
 
 export async function refreshAfterWrite(...keys:string[]) {
+  await refreshWrittenResources('已保存，刷新失败',...keys)
+}
+
+export async function saveSystemConfig(resource:'regions'|'payment-channels', path:string, method:'POST'|'PATCH', data:object) {
+  const saved = await apiData<Row>(path, method, data)
+  const rows = (raw.get(resource) ?? []).filter(row => row.id !== saved.id)
+  if (saved.status !== 'deleted') rows.push(saved)
+  rows.sort((a,b) => b.id-a.id)
+  raw.set(resource,rows)
+  adapt(resource,rows)
+  void refreshAfterWrite(resource)
+}
+
+export async function refreshWrittenResources(failureTitle:string,...keys:string[]) {
   try {
     await Promise.all(keys.map(reloadResource))
+    return true
   } catch {
     const notice=ElNotification({
-      title:'已保存，刷新失败',
-      message:h('button',{class:'underline',onClick:()=>{notice.close();void refreshAfterWrite(...keys)}},'重试刷新'),
+      title:failureTitle,
+      message:h('button',{class:'underline',onClick:()=>{notice.close();void refreshWrittenResources(failureTitle,...keys)}},'重试刷新'),
       duration:0,
     })
+    return false
   }
 }
 
