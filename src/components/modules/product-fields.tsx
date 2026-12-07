@@ -38,6 +38,48 @@ export function ProductDays({id,value,disabled,onChange}:{id:string;value:string
 
 type RegionOption = { code:string; name:string; active:boolean }
 
+export const ProductContract = defineComponent({
+  props: { id:{type:String,required:true}, value:{type:String,required:true}, open:Boolean, disabled:Boolean },
+  emits: {change:(_:string)=>true},
+  setup(props,{emit}) {
+    const options=ref<{id:number;name:string;version:string}[]>([])
+    const loading=ref(false)
+    const error=ref('')
+    let sequence=0
+    async function load() {
+      const request=++sequence
+      loading.value=true
+      error.value=''
+      try {
+        const result=await apiData<{items:typeof options.value}>('products/contract-options')
+        if(request===sequence)options.value=result.items
+      } catch(e) {
+        if(request===sequence)error.value=e instanceof Error?e.message:'加载合同模板失败'
+      } finally {
+        if(request===sequence)loading.value=false
+      }
+    }
+    watch(()=>props.open,open=>{
+      if(open)void load()
+      else{sequence++;options.value=[];error.value='';loading.value=false}
+    },{immediate:true})
+    return ()=><div class="grid gap-1.5">
+      <Label for={props.id}>合同模板（必填）</Label>
+      <select id={props.id} value={props.value} required disabled={props.disabled||loading.value||!!error.value}
+        class="h-9 rounded-md border bg-background px-2 text-sm"
+        onChange={event=>emit('change',(event.target as HTMLSelectElement).value)}>
+        <option value="">请选择已启用的合同模板</option>
+        {props.value&&!options.value.some(option=>String(option.id)===props.value)&&<option value={props.value} disabled>原模板不可用，请重新选择</option>}
+        {options.value.map(option=><option key={option.id} value={String(option.id)}>{option.name} · {option.version}</option>)}
+      </select>
+      {loading.value&&<p role="status" class="text-sm text-muted-foreground">正在加载合同模板</p>}
+      {!loading.value&&!error.value&&!options.value.length&&<p class="text-sm text-muted-foreground">暂无可用模板，请在合同管理启用模板。</p>}
+      {error.value&&<div class="flex items-center gap-2"><p role="alert" class="text-sm text-destructive">{error.value}</p>
+        <Button nativeType="button" variant="outline" size="sm" disabled={props.disabled} onClick={load}>重试</Button></div>}
+    </div>
+  },
+})
+
 export const ProductRegion = defineComponent({
   props: {
     id:{type:String,required:true}, value:{type:String,required:true},

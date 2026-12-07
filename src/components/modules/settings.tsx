@@ -1,5 +1,5 @@
 import { canOperatePage } from '@/lib/admin-auth'
-import { defineComponent, reactive, ref, shallowRef } from 'vue'
+import { defineComponent, onMounted, reactive, ref, shallowRef } from 'vue'
 import { ElTimePicker } from 'element-plus'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -18,6 +18,90 @@ import { apiData } from '@/lib/admin-auth'
 type CC = (typeof countryConfigs)[number]
 type PC = (typeof paymentChannels)[number]
 type ConfigResource = 'regions' | 'payment-channels'
+
+type CreditRules = {
+  standardMinor: number; reducedMinor: number; assessmentMultiplierBps: number;
+  thresholdMinor: number; graceDays: number; capMinor: number; defaultInitialMinor: number
+}
+type CreditResponse = {rules:CreditRules;incompleteHistory:number;incompleteApplicationCodes:string[]}
+const creditFields = [
+  ['defaultInitialMinor','默认初始额度',100],
+  ['standardMinor','按时结清提额',100],
+  ['reducedMinor','降档或轻度逾期提额',100],
+  ['assessmentMultiplierBps','首次手机评估额度倍数',10000],
+  ['thresholdMinor','当前额度降档门槛',100],
+  ['graceDays','允许提额的逾期天数上限',1],
+  ['capMinor','可借额度上限',100],
+] as const
+
+const CreditRulesCard = defineComponent({
+  setup(){
+    const saved=ref<CreditResponse>()
+    const inputs=reactive<Record<string,string>>({})
+    const reason=ref(''), error=ref(''), notice=ref('')
+    const loading=ref(false), saving=ref(false)
+    async function load(){
+      if(loading.value)return
+      loading.value=true
+      error.value=''
+      try {
+        saved.value=await apiData<CreditResponse>('settings/credit-increase')
+        for(const [key,,scale] of creditFields)inputs[key]=String(saved.value.rules[key]/scale)
+      }catch(e){error.value=e instanceof Error?e.message:'提额规则加载失败'}
+      finally{loading.value=false}
+    }
+    async function save(){
+      if(!canOperatePage()||saving.value||!saved.value)return
+      error.value=''
+      notice.value=''
+      if(!reason.value.trim()){error.value='请填写操作原因';return}
+      const rules:Partial<CreditRules>={}
+      for(const [key,label,scale] of creditFields){
+        const digits=scale===10000?4:scale===100?2:0
+        const raw=inputs[key]?.trim()??''
+        if(!/^\d+(?:\.\d+)?$/.test(raw)||(raw.split('.')[1]?.length??0)>digits){
+          error.value=label+'格式无效';return
+        }
+        const value=Math.round(Number(raw)*scale)
+        if(!Number.isSafeInteger(value)){error.value=label+'超出范围';return}
+        rules[key]=value
+      }
+      saving.value=true
+      try{
+        await apiData('settings/credit-increase','PUT',{rules,reason:reason.value.trim()})
+        reason.value=''
+        notice.value='提额规则已保存'
+        await load()
+      }catch(e){error.value=e instanceof Error?e.message:'提额规则保存失败'}
+      finally{saving.value=false}
+    }
+    onMounted(load)
+    return ()=> <Card class="mt-4 max-w-3xl">
+      <CardHeader><CardTitle class="text-sm">初始额度与结清提额规则</CardTitle><CardDescription>未匹配手机型号时使用默认初始额度，结清后按提额规则判断。</CardDescription></CardHeader>
+      <CardContent class="grid gap-4 sm:grid-cols-2">
+        {error.value&&<p role="alert" class="text-sm text-destructive sm:col-span-2">{error.value}</p>}
+        {notice.value&&<p role="status" class="text-sm sm:col-span-2">{notice.value}</p>}
+        {saved.value?<>
+          {creditFields.map(([key,label])=><div key={key} class="grid gap-1.5">
+            <Label for={'credit-'+key}>{label}</Label>
+            <Input id={'credit-'+key} inputmode={key==='graceDays'?'numeric':'decimal'} value={inputs[key]}
+              disabled={!canOperatePage()||saving.value} onValueChange={(v:string)=>{inputs[key]=v}} />
+          </div>)}
+          {saved.value.incompleteHistory>0&&<p class="text-sm text-muted-foreground sm:col-span-2">有 {saved.value.incompleteHistory} 笔历史结清记录缺少账单或还款时间，待核对。{saved.value.incompleteApplicationCodes.join('、')}{saved.value.incompleteHistory>saved.value.incompleteApplicationCodes.length?'（仅显示前 25 笔）':''}</p>}
+          {canOperatePage()&&<div class="grid gap-1.5 sm:col-span-2">
+            <Label for="credit-reason">操作原因</Label>
+            <Input id="credit-reason" maxlength={500} value={reason.value} disabled={saving.value} onValueChange={(v:string)=>{reason.value=v}} />
+          </div>}
+        </>:loading.value?<p role="status">正在加载提额规则</p>:null}
+      </CardContent>
+      <CardFooter class="gap-2">
+        {error.value&&!saving.value&&<Button variant="outline" disabled={loading.value} onClick={load}>重新加载</Button>}
+        {canOperatePage()&&<Button disabled={saving.value||loading.value||!saved.value} onClick={save}>{saving.value?'保存中…':'保存提额规则'}</Button>}
+      </CardFooter>
+    </Card>
+  },
+})
+
 
 const configFields = {
   regions: [['lang', '语言'], ['currency', '币种'], ['dateFormat', '日期格式'], ['tz', '时区']],
@@ -268,6 +352,7 @@ export const SettingsModule = defineComponent({
                 <Button disabled={saving.value||!canOperatePage()} onClick={save}>保存配置</Button>
               </CardFooter>
             </Card>
+            <CreditRulesCard />
           </TabsContent>
           <TabsContent value="region">
             <DataTable columns={countryCols} data={countries} rowKey="code" searchKeys={['name','code','currency']} filters={statusFilter}

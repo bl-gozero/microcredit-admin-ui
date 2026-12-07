@@ -16,6 +16,7 @@ const router = createRouter({
     { path: '/finance', component: () => import('@/views/FinanceView') },
     { path: '/messages', component: () => import('@/views/MessagesView') },
     { path: '/operations', component: () => import('@/views/OperationsView') },
+    { path: '/articles', component: () => import('@/views/ArticlesView') },
     { path: '/overdue', component: () => import('@/views/OverdueView') },
     { path: '/permissions', component: () => import('@/views/PermissionsView') },
     { path: '/products', component: () => import('@/views/ProductsView') },

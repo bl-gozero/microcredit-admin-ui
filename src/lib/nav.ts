@@ -2,7 +2,7 @@ import type { Component } from 'vue'
 import {
   LayoutDashboard,
   Users,
-  ScanFace,
+  IdCard,
   Package,
   FileInput,
   ShieldAlert,
@@ -32,7 +32,7 @@ export const navGroups: NavGroup[] = [
     label: '用户',
     items: [
       { title: '用户管理', href: '/users', icon: Users, desc: '用户列表、用户详情、账户状态' },
-      { title: '身份认证', href: '/verification', icon: ScanFace, desc: '认证审核、认证记录、异常处理' },
+      { title: '身份认证', href: '/verification', icon: IdCard, desc: '认证审核、认证记录、异常处理' },
     ],
   },
   {
@@ -61,6 +61,7 @@ export const navGroups: NavGroup[] = [
       { title: '消息管理', href: '/messages', icon: MessageSquare, desc: '消息模板、消息发送、发送记录' },
       { title: '客服管理', href: '/support', icon: Headset, desc: '工单列表、工单分类' },
       { title: '运营管理', href: '/operations', icon: Megaphone, desc: '公告管理、推广统计' },
+      { title: '内容管理', href: '/articles', icon: Megaphone, desc: '常见问题、企业动态、企业资质' },
     ],
   },
   {

@@ -140,9 +140,11 @@ const templateCols: Column<T>[] = [
     render: (r) => (
       <div class="flex justify-end gap-3">
         <TemplateBodyEditor resource="contract-templates" code={r.id} title="编辑合同模板" />
+        {r.status!=='已启用'&&<ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0">启用</Button>}
+          title={'启用合同模板「'+r.name+'」'} requireReason onConfirm={(reason:string)=>runRecordAction('contract-templates',r.id,'activate',reason)} />}
         <RecordPreview label="版本记录" title={r.name} value={JSON.stringify(recordData('contract-templates',r.id)?.data.history??[],null,2)} />
         <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">删除</Button>}
-          title={`删除合同模板「${r.name}」`} description="删除后模板将从列表隐藏，已有合同和历史版本仍会保留。"
+          title={`删除合同模板「${r.name}」`} description="产品引用期间须先换绑。归档后已有合同和历史版本仍会保留。"
           requireReason destructive confirmLabel="确认删除" onConfirm={(reason:string)=>runRecordAction('contract-templates',r.id,'archive',reason)} />
       </div>
     ),

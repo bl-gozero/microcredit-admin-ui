@@ -13,7 +13,7 @@ import { money } from '@/lib/format'
 type O = (typeof overdueLoans)[number]
 
 const LEVELS = [
-  { name: '逾期初期', range: '1–3 天', desc: '短信 / 推送提醒，按日计罚息与违约金' },
+  { name: '逾期初期', range: '1–3 天', desc: '站内信提醒，按日计罚息与违约金' },
   { name: '逾期中期', range: '4 天以上', desc: '客服电话提醒，可发起谷歌账户远程锁机' },
   { name: '封顶', desc: '违约金停止累计，罚息继续计算' },
 ]
@@ -51,7 +51,7 @@ export const OverdueModule = defineComponent({
                   </Button>
                 }
                 title={`向 ${r.userName} 发送还款提醒`}
-                requireReason description={`将记录模拟逾期提醒，当前应还 ${money(r.total)}。`}
+                requireReason description={`将向该用户发送站内还款提醒，当前应还 ${money(r.total)}。`}
                 onConfirm={async (reason:string) => {
                   await mutateRow('overdue',r.id,'POST','/remind',{reason})
                   if(await refreshWrittenResources('发送成功，列表刷新失败','overdue')) ElMessage.success('发送成功')

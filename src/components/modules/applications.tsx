@@ -22,7 +22,7 @@ type LoanContext = {
   terms?:{currency?:string;interestBps?:number;serviceBps?:number;auditBps?:number}
   principalMinor?:number; interestMinor?:number; serviceMinor?:number; auditMinor?:number; netMinor?:number
   flowVersion?:number
-  applicant?:{phone:string;email:string;country:string;realName:string;verificationStatus:string;documentType:string;verifiedAt:string;payout?:{institution:string;type:string;last4:string}}
+  applicant?:{phone:string;country:string;realName:string;verificationStatus:string;documentType:string;verifiedAt:string;payout?:{institution:string;type:string;last4:string}}
   profile?:{employment:string;monthlyIncomeMinor:number;monthlyDebtMinor:number}
   authorization?:{method:string;result:string;at:string}
 }
@@ -54,12 +54,12 @@ const ApplicationContext=defineComponent({
       const applicant=data.applicant, profile=data.profile, auth=data.authorization, terms=data.terms
       const format=(value?:number)=>{
         if(value===undefined||!terms?.currency)return undefined
-        const format=new Intl.NumberFormat('zh-CN',{style:'currency',currency:terms.currency})
-        return format.format(value/10**(format.resolvedOptions().maximumFractionDigits??2))
+        const digits = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: terms.currency }).resolvedOptions().maximumFractionDigits ?? 2
+        return new Intl.NumberFormat('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 10 ** digits)
       }
       const rate=(value?:number)=>value===undefined?undefined:`${value/100}%`
       return <>
-        {section(data.flowVersion===2?'用户基本信息（申请时）':'用户基本信息（当前资料）',[{label:'手机号',value:applicant?.phone},{label:'邮箱',value:applicant?.email},{label:'国家或地区',value:applicant?.country}])}
+        {section(data.flowVersion===2?'用户基本信息（申请时）':'用户基本信息（当前资料）',[{label:'手机号',value:applicant?.phone},{label:'国家或地区',value:applicant?.country}])}
         {section('身份认证',[{label:'真实姓名',value:applicant?.realName},{label:'认证状态',value:kycLabels[applicant?.verificationStatus??'']},{label:'证件类型',value:documentNames[applicant?.documentType??'']},{label:'审核通过时间',value:dateText(applicant?.verifiedAt)}])}
         {section('工作与收入',[{label:'工作情况',value:jobs[profile?.employment??'']},{label:'月收入',value:format(profile?.monthlyIncomeMinor)}])}
         {section('财务与收款账户',[{label:'每月现有还款',value:format(profile?.monthlyDebtMinor)},{label:'收款机构',value:applicant?.payout?.institution},{label:'账户类型',value:applicant?.payout?.type},{label:'尾号',value:applicant?.payout?.last4}])}

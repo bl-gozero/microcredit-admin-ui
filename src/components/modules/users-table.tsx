@@ -9,7 +9,6 @@ const columns: Column<User>[] = [
   { key: 'id', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
   { key: 'name', header: '真实姓名', render: (r) => <span class="font-medium">{r.name}</span> },
   { key: 'phone', header: '手机号码', render: (r) => <span class="tabular-nums">{r.phone}</span> },
-  { key: 'email', header: '邮箱地址', render: (r) => <span class="text-muted-foreground">{r.email}</span> },
   { key: 'registeredAt', header: '注册时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.registeredAt}</span> },
   { key: 'country', header: '所在国家' },
   { key: 'certStatus', header: '身份认证', render: (r) => <StatusBadge status={r.certStatus} /> },

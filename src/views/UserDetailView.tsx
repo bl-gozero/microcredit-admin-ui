@@ -1,5 +1,5 @@
 import { useRoute } from 'vue-router'
-import { defineComponent } from 'vue'
+import { defineComponent, ref, watch } from 'vue'
 import Link from '@/lib/link'
 import { ArrowLeft } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -7,14 +7,64 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InfoGrid, PageHeader, StatusBadge } from '@/components/admin/shared'
 import { UserAccountActions } from '@/components/modules/user-account-actions'
+import { VerificationPhotos } from '@/components/modules/verification-photos'
 import { applications, users, verifications } from '@/lib/page-data'
+import { apiData, canViewPage } from '@/lib/admin-auth'
 import { money } from '@/lib/format'
+
+type Fields = Record<string, string | number | boolean | undefined>
+type VerificationProfile = { personal?: Fields; work?: Fields; bank?: Fields; emergency?: Fields; document?: Fields }
+
+const profileGroups = [
+  ['个人基本信息', 'personal', { realName: '证件姓名', birthDate: '出生日期', nationality: '国籍', residence: '居住国家', address: '居住地址' }],
+  ['证件信息', 'document', { type: '证件类型', maskedNumber: '脱敏证件号' }],
+  ['工作与财务信息', 'work', { employment: '工作状态', occupation: '职业', tenure: '工作年限', company: '公司名称',
+    monthlyIncomeMinor: '月收入', monthlyExpenseMinor: '月支出', monthlyDebtMinor: '现有负债', source: '还款来源' }],
+  ['收款账户', 'bank', { institution: '银行名称', holder: '账户持有人', number: '脱敏账号', type: '账户类型', default: '默认账户' }],
+  ['紧急联系人', 'emergency', { name: '姓名', phone: '脱敏手机号' }],
+] as const
+
+function profileValue(key: string, value: Fields[string], fields: Fields) {
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (typeof value === 'number' && key.endsWith('Minor')) {
+    const currency = typeof fields.currency === 'string' ? fields.currency : 'USD'
+    const digits = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: currency }).resolvedOptions().maximumFractionDigits ?? 2
+    return new Intl.NumberFormat('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 10 ** digits)
+  }
+  if (key === 'type' && value === 'identity-card') return '身份证'
+  return value ?? '—'
+}
 
 const UserDetailPage = defineComponent({
   name: "UserDetailPage",
   inheritAttrs: false,
   setup() {
     const route = useRoute()
+    const selectedVerification = ref('')
+    const profile = ref<VerificationProfile>()
+    const profileError = ref('')
+    const profileBusy = ref(false)
+    let profileRequest = 0
+    async function loadProfile() {
+      const request = ++profileRequest
+      profile.value = undefined
+      profileError.value = ''
+      profileBusy.value = false
+      if (!route.params.id || !canViewPage('/verification')) return
+      profileBusy.value = true
+      try {
+        const data = await apiData<VerificationProfile>('demo/verification/' + encodeURIComponent(String(route.params.id)) + '/profile')
+        if (request === profileRequest) profile.value = data
+      } catch (error) {
+        if (request === profileRequest) profileError.value = error instanceof Error ? error.message : '认证资料加载失败'
+      } finally {
+        if (request === profileRequest) profileBusy.value = false
+      }
+    }
+    watch(() => [route.params.id, canViewPage('/verification')], () => {
+      selectedVerification.value = ''
+      void loadProfile()
+    }, { immediate: true })
 
     return () => {
       const id = String(route.params.id ?? "")
@@ -22,7 +72,8 @@ const UserDetailPage = defineComponent({
       if (!user) return <p role="alert">用户不存在</p>
 
       const userApps = applications.filter((a) => a.userId === user.id)
-      const verification = verifications.find((v) => v.userId === user.id)
+      const history = verifications.filter((v) => v.userId === user.id)
+      const verification = history.find(v => v.id === selectedVerification.value) ?? history[0]
 
       return (
         <>
@@ -52,7 +103,6 @@ const UserDetailPage = defineComponent({
                     items={[
                       { label: '真实姓名', value: user.name },
                       { label: '手机号码', value: user.phone },
-                      { label: '邮箱地址', value: user.email },
                       { label: '所在国家', value: user.country },
                       { label: '注册渠道', value: user.channel },
                       { label: '注册时间', value: user.registeredAt },
@@ -65,20 +115,49 @@ const UserDetailPage = defineComponent({
             <TabsContent value="cert">
               <Card>
                 <CardHeader>
-                  <CardTitle class="text-sm">身份认证信息</CardTitle>
+                  <CardTitle class="text-sm">审核记录</CardTitle>
                 </CardHeader>
-                <CardContent>
+                <CardContent class="space-y-4">
+                  {canViewPage('/verification') && history.length > 1 && <label class="flex flex-wrap items-center gap-2 text-sm">
+                    审核记录
+                    <select class="rounded-md border p-2" value={verification?.id}
+                      onChange={(event: Event) => { selectedVerification.value = (event.target as HTMLSelectElement).value }}>
+                      {history.map(row => <option key={row.id} value={row.id}>{row.submittedAt} · {row.status} · #{row.id}</option>)}
+                    </select>
+                  </label>}
                   <InfoGrid
                     cols={3}
                     items={[
-                      { label: '认证状态', value: <StatusBadge status={user.certStatus} /> },
+                      { label: '认证状态', value: <StatusBadge status={verification?.status ?? user.certStatus} /> },
+                      { label: '证件姓名', value: verification?.userName ?? '—' },
                       { label: '证件类型', value: verification?.docType ?? '—' },
                       { label: '提交时间', value: verification?.submittedAt ?? '—' },
-                      { label: '人脸比对分', value: verification && Number.isFinite(verification.faceScore) ? `${verification.faceScore} 分` : '—' },
-                      { label: '证件有效期至', value: verification?.docExpiry ?? '—' },
+
+                      { label: '脱敏证件号', value: verification?.maskedDocumentNumber || '—' },
                       { label: '审核人员', value: verification?.reviewer ?? '—' },
+                      { label: '审核原因', value: verification?.reason || '—' },
                     ]}
                   />
+                  {canViewPage('/verification') && verification && <VerificationPhotos
+                    key={verification.id} id={verification.id} kinds={verification.photoKinds} documentType={verification.docType} />}
+                  {canViewPage('/verification') && !verification && <p class="text-sm text-muted-foreground">暂无审核记录</p>}
+                </CardContent>
+              </Card>
+              <Card class="mt-4">
+                <CardHeader><CardTitle class="text-sm">当前保存的认证资料</CardTitle></CardHeader>
+                <CardContent class="space-y-5">
+                  {!canViewPage('/verification') && <p class="text-sm text-muted-foreground">没有查看认证资料的权限</p>}
+                  {profileBusy.value && <p role="status">正在加载认证资料</p>}
+                  {profileError.value && <div class="flex items-center gap-2"><p role="alert">{profileError.value}</p><Button size="sm" variant="outline" onClick={loadProfile}>重试</Button></div>}
+                  {profile.value && profileGroups.map(([title, group, labels]) => {
+                    const fields = profile.value?.[group]
+                    return <section key={group} class="space-y-2">
+                      <h3 class="text-sm font-semibold">{title}</h3>
+                      {fields ? <InfoGrid cols={3} items={Object.entries(labels).map(([key, label]) => ({
+                        label, value: profileValue(key, fields[key], fields),
+                      }))} /> : <p class="text-sm text-muted-foreground">未填写</p>}
+                    </section>
+                  })}
                 </CardContent>
               </Card>
             </TabsContent>

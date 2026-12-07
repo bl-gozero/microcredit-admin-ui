@@ -21,7 +21,7 @@ interface Row {
 }
 interface Page<T> { items: T[]; total: number; pageSize: number }
 interface UserRow {
-  id: number; realName: string; phone: string; email: string; country: string
+  id: number; realName: string; phone: string; country: string
   status: string; verificationStatus: string; loanStatus: string; createdAt: string
   lastLoginAt: string | null; lastLoginIp: string; lastLoginDevice: string
 }
@@ -30,16 +30,25 @@ type Keys = {
   [K in keyof Fixture]: Fixture[K] extends unknown[] ? K : never
 }[keyof Fixture]
 const empty = <K extends Keys>() => shallowReactive([]) as Fixture[K]
-export const products = empty<'products'>(), users = empty<'users'>()
+export const products = shallowReactive<(Fixture['products'][number]&{contractTemplate:string})[]>([]), users = empty<'users'>()
 export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'|'status'>&{productId:string;recordId:number;flowVersion:number;status:string})[]>([])
-export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'faceScore'|'status'> & {
-  faceScore: number | null; status: string; state: string; reason: string; reviewedAt: string
+export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'status'> & {
+  status: string; state: string; reason: string; reviewedAt: string
+  photoKinds: Array<'front' | 'back' | 'selfie'>; maskedDocumentNumber: string
 })[]>([]), contracts = empty<'contracts'>(), contractTemplates = empty<'contractTemplates'>()
 export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null;disbursementCode:string})[]>([])
 export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null;repaymentCode:string;repaymentType:string})[]>([])
 export const bills = empty<'bills'>()
 export const overdueLoans = shallowReactive<(Fixture['overdueLoans'][number]&{id:string})[]>([]), transactions = empty<'transactions'>(), reconAnomalies = empty<'reconAnomalies'>()
-export const messageTemplates = empty<'messageTemplates'>(), messageRecords = empty<'messageRecords'>(), tickets = empty<'tickets'>()
+type MessageRecipient = { id: string; phone: string }
+type MessageRecord = Omit<Fixture['messageRecords'][number], 'status'> & {
+  status: string
+  userPhone: string
+  recipients: MessageRecipient[]
+  recipientIds: string
+  recipientCount: number | string
+}
+export const messageTemplates = empty<'messageTemplates'>(), messageRecords = shallowReactive<MessageRecord[]>([]), tickets = empty<'tickets'>()
 export const announcements = empty<'announcements'>(), channelStats = empty<'channelStats'>(), admins = empty<'admins'>()
 export const roles = shallowReactive<(Fixture['roles'][number]&{id:string})[]>([]), countryConfigs = empty<'countryConfigs'>()
 export const operationLogs = shallowReactive<(Fixture['operationLogs'][number] & {
@@ -88,7 +97,7 @@ export function currencyDigits(currency:string) {
   return new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits ?? 2
 }
 function user(row: UserRow) {
-  return { id:String(row.id), name:row.realName || '—', phone:row.phone || '—', email:row.email || '—',
+  return { id:String(row.id), name:row.realName || '—', phone:row.phone || '—',
     registeredAt:date(row.createdAt),lastLoginAt:date(row.lastLoginAt),country:row.country||'—',
     certStatus:({rejected:'认证失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[row.verificationStatus]??status(row.verificationStatus),
     loanStatus:status(row.loanStatus),accountStatus:row.status==='closed'?'已注销':status(row.status),device:row.lastLoginDevice||'—',ip:row.lastLoginIp||'—',channel:'—' }
@@ -135,6 +144,7 @@ function adapt(key:string, rows:Row[]) {
     case 'products': {
       mapRows(products,rows,r=>({id:String(r.id),type:'现金贷',min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'USD')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'USD')),term:String(r.data.days??r.data.termDays??7)+'天',
         rate:number(r.data.interestBps)/100,repayment:text(r.data.repayment,'到期一次性还款'),
+        contractTemplate:typeof r.data.contractTemplateId==='number'?text(r.data.contractTemplateName,String(r.data.contractTemplateId)):'',
         status:active(r)?'已上线':r.status==='disabled'?'已下线':status(r.status),sort:number(r.data.sort)}))
       const t=rows.find(active)?.data
       Object.assign(feeConfig,{interestRate:number(t?.interestBps)/100,serviceFeeRate:number(t?.serviceBps)/100,
@@ -147,7 +157,9 @@ function adapt(key:string, rows:Row[]) {
       product:r.data.productId ? r.data.productId+'-'+text(raw.get('products')?.find(product=>product.id===r.data.productId)?.title,text(r.data.productName)) : '—',amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',
       appliedAt:date(r.createdAt),device:loanDevice(r.data),assessedLimit:major(r.data.assessedLimitMinor)}));break
     case 'verification': mapRows(verifications,rows,r=>({id:String(r.id),userName:text(r.data.realName),docType:({passport:'护照','identity-card':'身份证','residence-permit':'居留证'} as Record<string,string>)[text(r.data.documentType)]??text(r.data.documentType),
-      submittedAt:date(r.createdAt),reviewer:text(r.data.reviewer),faceScore:typeof r.data.faceScore==='number'?r.data.faceScore:null,docExpiry:text(r.data.docExpiry),
+      submittedAt:date(r.createdAt),reviewer:text(r.data.reviewer),docExpiry:text(r.data.docExpiry),
+      photoKinds:(['front','back','selfie'] as const).filter(kind=>Number((r.data.photoIds as Record<string, unknown> | undefined)?.[kind])>0),
+      maskedDocumentNumber:text(r.data.maskedDocumentNumber),
       matchResult:text(r.data.matchResult,'未检测'),state:r.status,reason:text(r.data.reason),reviewedAt:date(typeof r.data.reviewedAt==='string'?r.data.reviewedAt:null),
       status:({verified:'审核通过',rejected:'审核失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[r.status]??status(r.status)}));break
     case 'contracts': mapRows(contracts,rows,r=>({id:String(r.id),applicationId:applicationCode(r),amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',rate:number(terms(r).interestBps)/100,
@@ -180,8 +192,45 @@ function adapt(key:string, rows:Row[]) {
     case 'reconciliation':mapRows(reconAnomalies,rows,r=>({id:String(r.id),date:date(r.createdAt),type:text(r.data.type),bizId:r.parentId == null ? '—' : String(r.parentId),
       internal:major(r.data.internalMinor),channel:major(r.data.channelMinor),diff:major(r.data.diffMinor),status:r.status==='resolved'?'已解决':'待处理'}));break
     case 'message-templates':mapRows(messageTemplates,rows,r=>({id:String(r.id),trigger:text(r.data.trigger),channel:text(r.data.channel),status:active(r)?'已启用':status(r.status)}));break
-    case 'messages':mapRows(messageRecords,rows,r=>({id:String(r.id),type:r.title,sentAt:date(r.createdAt),channel:text(r.data.channel,'模拟渠道'),
-      status:r.status==='succeeded'?'发送成功':r.status==='failed'?'发送失败':status(r.status),reason:text(r.data.reason),userId:text(r.data.targets,r.userId==null?'—':String(r.userId))}));break
+    case 'messages': {
+      const batches = new Map<string, MessageRecipient[]>()
+      const records: MessageRecord[] = []
+      for (const row of rows) {
+        const recipient = row.userId == null ? null : { id: String(row.userId), phone: row.userPhone || '—' }
+        const batchId = recipient && typeof row.data.batchId === 'string' ? row.data.batchId : ''
+        let recipients = batchId ? batches.get(batchId) : undefined
+        if (recipients && recipient) {
+          recipients.push(recipient)
+          continue
+        }
+        recipients = recipient ? [recipient] : []
+        if (batchId) batches.set(batchId, recipients)
+        const broadcast = row.data.category === 'system' && row.userId == null
+        records.push({
+          id: String(row.id), type: row.title, sentAt: date(row.createdAt),
+          channel: text(row.data.channel, '模拟渠道'),
+          category: row.data.category === 'system' ? '系统' : row.data.category === 'loan' ? '贷／还款' : '—',
+          status: row.status === 'succeeded' ? '发送成功' : row.status === 'failed' ? '发送失败' : status(row.status),
+          reason: text(row.data.reason),
+          userId: broadcast ? '全部用户' : recipient?.id ?? text(row.data.targets),
+          userPhone: recipient?.phone ?? '—',
+          recipients, recipientIds: '', recipientCount: broadcast ? '全部用户' : '—',
+        })
+      }
+      for (const record of records) {
+        const { recipients } = record
+        if (recipients.length) {
+          record.recipientIds = recipients.map(recipient => recipient.id).join(', ')
+          record.recipientCount = recipients.length
+        }
+        if (recipients.length > 1) {
+          record.userId = `共 ${recipients.length} 人`
+          record.userPhone = '—'
+        }
+      }
+      messageRecords.splice(0, messageRecords.length, ...records)
+      break
+    }
     case 'support':mapRows(tickets,rows,r=>({id:String(r.id),category:text(r.data.category),priority:text(r.data.priority),assignee:text(r.data.assignee),status:r.status==='resolved'?'已解决':r.status==='closed'?'已关闭':r.status==='pending'?'待处理':'处理中'}));break
     case 'operations':mapRows(announcements,rows,r=>({id:String(r.id),type:text(r.data.type),author:text(r.data.author),
       publishedAt:['active','withdrawn'].includes(r.status)?date(text(r.data.publishedAt,r.updatedAt)):'—',
@@ -284,10 +333,11 @@ export async function loadPageData(path:string) {
   const sequence=++pageSequence
   const current=()=>sequence===pageSequence
   const [,page='',id]=path.split('/')
+  const userScopedResources = ['applications', 'verification']
   const requested = page==='users' && id ? ['user-detail','applications','verification','products'] : routes[page] ?? (page===''?['overview']:[])
   const keys = requested.filter(key=>{
     const optional = (key==='users' && page!=='users') || (key==='products' && page!=='products') ||
-      (page==='users' && id && ['applications','verification'].includes(key))
+      (page==='users' && id && userScopedResources.includes(key))
     if(!optional || canViewPage('/'+key))return true
     if(key==='users')replace(users,[])
     else{raw.delete(key);adapt(key,[])}
@@ -312,7 +362,8 @@ export async function loadPageData(path:string) {
       return
     }
     try {
-      const rows=await loadAll<Row>('demo/'+key, id && page==='users'?{userId:id}:{})
+      const filters: Record<string,string> = id && page==='users' && userScopedResources.includes(key) ? { userId: id } : {}
+      const rows=await loadAll<Row>('demo/'+key, filters)
       if(current())raw.set(key,rows)
     } catch(error){if(current())raw.set(key,[]);throw error}
   }))

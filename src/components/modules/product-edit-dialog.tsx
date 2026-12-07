@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { currencyDigits, loadProduct, saveProductProfile } from '@/lib/page-data'
-import { ProductDays, ProductOption, ProductRegion, productOptions, validProductDays } from './product-fields'
+import { ProductContract, ProductDays, ProductOption, ProductRegion, productOptions, validProductDays } from './product-fields'
 
 const fields = [
   ['name','产品名称',160], ['min','最低借款金额',20],
@@ -16,7 +16,7 @@ export const ProductEditDialog = defineComponent({
   props: { code: { type: String, required: true } },
   emits: { close: () => true },
   setup(props,{emit}) {
-    const form=ref({name:'',min:'',max:'',sort:'0',region:'',description:'',reason:'',termDays:'7',repayment:'到期一次性还款'})
+    const form=ref({name:'',min:'',max:'',sort:'0',region:'',description:'',reason:'',termDays:'7',repayment:'到期一次性还款',contractTemplateId:''})
     const currency=ref('')
     const digits=ref(2)
     const id=ref(0)
@@ -43,6 +43,7 @@ export const ProductEditDialog = defineComponent({
           name:row.title,min:amount(values.min),max:amount(values.max),
           sort:String(values.sort??0),region:String(values.region??''),description:String(values.description??''),reason:'',
           termDays:String(values.termDays??7),repayment:String(values.repayment||'到期一次性还款'),
+          contractTemplateId:String(values.contractTemplateId??''),
         }
         id.value=row.id
       } catch(e) {
@@ -57,6 +58,7 @@ export const ProductEditDialog = defineComponent({
       if(!id.value||saving.value)return
       const input=Object.fromEntries(Object.entries(form.value).map(([key,value])=>[key,value.trim()]))
       const {name,min,max,sort,reason}=input
+      if(!input.contractTemplateId){error.value='请选择合同模板';return}
       const isAmount=(value:string)=>/^\d+(?:\.\d+)?$/.test(value)&&Number(value)>0&&
         (value.split('.')[1]?.length??0)<=digits.value
       if(!name||!reason){error.value='请填写产品名称和修改原因';return}
@@ -68,7 +70,7 @@ export const ProductEditDialog = defineComponent({
       saving.value=true
       error.value=''
       try {
-        await saveProductProfile(id.value,{...input,region:form.value.region,sort:Number(sort),termDays:Number(input.termDays)})
+        await saveProductProfile(id.value,{...input,region:form.value.region,sort:Number(sort),termDays:Number(input.termDays),contractTemplateId:Number(input.contractTemplateId)})
         emit('close')
       } catch(e) { error.value=e instanceof Error?e.message:'保存失败，请重试' }
       finally {saving.value=false}
@@ -97,6 +99,7 @@ export const ProductEditDialog = defineComponent({
             <div class="grid gap-1.5"><Label for="edit-product-type">产品类型</Label><Input id="edit-product-type" value="现金贷" readonly /></div>
             <ProductOption id="edit-product-repayment" label="还款方式" value={form.value.repayment} options={productOptions.repayment} disabled={saving.value} onChange={v=>{form.value.repayment=v}} />
             <ProductRegion id="edit-product-region" open={!!props.code} value={form.value.region} disabled={saving.value} onChange={(v:string)=>{form.value.region=v}} />
+            <ProductContract id="edit-product-contract" open={!!props.code} value={form.value.contractTemplateId} disabled={saving.value} onChange={(v:string)=>{form.value.contractTemplateId=v}} />
           </div>
           <div class="flex flex-col gap-1.5">
             <Label for="edit-product-description">产品描述 / 申请条件</Label>

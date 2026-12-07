@@ -15,7 +15,7 @@ import { FeeConfig } from '@/components/modules/fee-config'
 import { ProductEditDialog } from '@/components/modules/product-edit-dialog'
 import { products, refreshAfterWrite, updateRecordStatus } from '@/lib/page-data'
 import { money } from '@/lib/format'
-import { ProductDays, ProductOption, ProductRegion, productOptions, validProductDays } from './product-fields'
+import { ProductContract, ProductDays, ProductOption, ProductRegion, productOptions, validProductDays } from './product-fields'
 
 type P = (typeof products)[number]
 
@@ -34,7 +34,8 @@ const ProductDialog = defineComponent({
     }
     async function save(status:'draft'|'pending') {
       if(saving.value)return
-      const {name='',min='',max='',term='7',sort='',repayment='到期一次性还款',region='',description='',reason=''}=form.value
+      const {name='',min='',max='',term='7',sort='',repayment='到期一次性还款',region='',description='',reason='',contractTemplateId=''}=form.value
+      if(!contractTemplateId){error.value='请选择合同模板';return}
       const amount=/^\d+(\.\d{1,2})?$/
       if(!name.trim()||!reason.trim()||!amount.test(min)||!amount.test(max)||Number(min)<=0||Number(max)<Number(min)||
         !validProductDays(term)||(sort&&!/^\d+$/.test(sort))){
@@ -48,6 +49,7 @@ const ProductDialog = defineComponent({
           currency:'USD',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
           interestBps:500,serviceBps:300,auditBps:200,penaltyDaily:200,penaltyCap:1000,
           sort:Number(sort),repayment,region,termDays:Number(term),description:description.trim(),
+          contractTemplateId:Number(contractTemplateId),
         }})
       } catch(e) {
         error.value=e instanceof Error?e.message:'产品保存失败'
@@ -86,6 +88,7 @@ const ProductDialog = defineComponent({
               <div class="grid gap-1.5"><Label for="p-type">产品类型</Label><Input id="p-type" value="现金贷" readonly /></div>
               <ProductOption id="p-repayment" label="还款方式" value={form.value.repayment??'到期一次性还款'} options={productOptions.repayment} disabled={saving.value} onChange={v=>{form.value.repayment=v}} />
               <ProductRegion id="p-region" open={open.value} value={form.value.region??''} disabled={saving.value} onChange={(v:string)=>{form.value.region=v}} />
+              <ProductContract id="p-contract" open={open.value} value={form.value.contractTemplateId??''} disabled={saving.value} onChange={(v:string)=>{form.value.contractTemplateId=v}} />
               <div class="flex flex-col gap-1.5 sm:col-span-2">
                 <Label for="p-desc">产品描述 / 申请条件</Label>
                 <Textarea id="p-desc" value={form.value.description??''} onValueChange={(value:string)=>{form.value.description=value}} />
@@ -125,6 +128,7 @@ export const ProductsModule = defineComponent({
         { key: 'term', header: '借款期限' },
         { key: 'rate', header: '利率', render: (r) => `${r.rate}%` },
         { key: 'repayment', header: '还款方式' },
+        { key: 'contractTemplate', header: '合同模板', render: (r) => r.contractTemplate || <StatusBadge status="待关联合同" /> },
         { key: 'status', header: '产品状态', render: (r) => <StatusBadge status={r.status} /> },
         { key: 'createdAt', header: '创建时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.createdAt}</span> },
         {

@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue'
-import { IdCard, ScanFace } from 'lucide-vue-next'
+import { VerificationPhotos } from './verification-photos'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -11,7 +11,8 @@ import { mutateRow, refreshAfterWrite, verifications } from '@/lib/page-data'
 type V = (typeof verifications)[number]
 
 const canReview = (row: V) => ['pending','reviewing'].includes(row.state)
-const isAbnormal = (row: V) => row.state==='reviewing' || row.matchResult==='不一致' || row.faceScore!==null && row.faceScore<75
+const hasCompleteIdentity = (row: V) => row.docType === '身份证' && row.photoKinds.length === 3
+const isAbnormal = (row: V) => row.state==='reviewing' || row.matchResult==='不一致'
 
 const ReviewSheet = defineComponent({
   name: "ReviewSheet",
@@ -29,19 +30,12 @@ const ReviewSheet = defineComponent({
               </SheetDescription>
             </SheetHeader>
             <div class="flex flex-col gap-4 px-4">
-              <div class="grid grid-cols-2 gap-3">
-                {['证件正面', '证件反面', '手持证件', '人脸活体'].map((label, i) => (
-                  <figure key={label} class="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-muted/50 text-muted-foreground">
-                    {i < 3 ? <IdCard class="size-6" aria-hidden="true" /> : <ScanFace class="size-6" aria-hidden="true" />}
-                    <figcaption class="text-xs">{label}（演练未采集）</figcaption>
-                  </figure>
-                ))}
-              </div>
+              <VerificationPhotos id={row.id} kinds={row.photoKinds} documentType={row.docType} />
               <InfoGrid
                 items={[
                   { label: '证件类型', value: row.docType },
+                  ...(row.photoKinds.length ? [{ label: '证件号码', value: row.maskedDocumentNumber }] : []),
                   { label: '证件有效期至', value: row.docExpiry },
-                  { label: '人脸比对分', value: row.faceScore===null?'未检测':`${row.faceScore} 分` },
                   { label: '信息比对结果', value: <StatusBadge status={row.matchResult} /> },
                   { label: '当前状态', value: <StatusBadge status={row.status} /> },
                   { label: '提交时间', value: row.submittedAt },
@@ -50,13 +44,13 @@ const ReviewSheet = defineComponent({
                   { label: '审核原因', value: row.reason },
                 ]}
               />
-              <Notice>演练仅用于验证审核流转。</Notice>
+              {canReview(row) && !hasCompleteIdentity(row) && <Notice>通过审核需要身份证正面、背面和手持照，请退回后重新提交。</Notice>}
             </div>
             {canReview(row) && <SheetFooter class="flex-row flex-wrap justify-end">
               {row.state==='pending' && <ActionDialog trigger={<Button variant="outline">转人工复核</Button>} title="转人工复核" requireReason onConfirm={(reason:string) => onChange('review',reason)} />}
               <ActionDialog trigger={<Button variant="outline">要求重新提交</Button>} title="要求用户重新提交" requireReason reasonLabel="重新提交原因" onConfirm={(reason:string) => onChange('resubmit',reason)} />
               <ActionDialog trigger={<Button variant="destructive">拒绝</Button>} title="拒绝认证" requireReason reasonLabel="拒绝原因" destructive confirmLabel="确认拒绝" onConfirm={(reason:string) => onChange('reject',reason)} />
-              <ActionDialog trigger={<Button>审核通过</Button>} title="确认审核通过" description="正常账号审核通过后可发起贷款申请。" requireReason onConfirm={(reason:string) => onChange('approve',reason)} />
+              {hasCompleteIdentity(row) && <ActionDialog trigger={<Button>审核通过</Button>} title="确认审核通过" description="正常账号审核通过后可发起贷款申请。" requireReason onConfirm={(reason:string) => onChange('approve',reason)} />}
             </SheetFooter>}
           </SheetContent>
         </Sheet>
@@ -84,7 +78,6 @@ export const VerificationModule = defineComponent({
         { key: 'userName', header: '证件姓名' },
         { key: 'docType', header: '证件类型' },
         { key: 'submittedAt', header: '提交时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.submittedAt}</span> },
-        { key: 'faceScore', header: '人脸比对', render: (r) => <span class={r.faceScore !== null && r.faceScore < 75 ? 'text-destructive tabular-nums' : 'tabular-nums'}>{r.faceScore ?? '未检测'}</span> },
         { key: 'status', header: '审核状态', render: (r) => <StatusBadge status={r.status} /> },
         { key: 'reviewer', header: '审核人员' },
         { key: 'actions', header: '操作', className: 'text-right', render: (r) => <ReviewSheet row={r} onChange={(action:string,reason:string) => update(r,action,reason)} /> },
@@ -118,11 +111,11 @@ export const VerificationModule = defineComponent({
             />
           </TabsContent>
           <TabsContent value="abnormal" class="flex flex-col gap-3">
-            <Notice tone="danger">此处显示已转人工复核、比对不一致或人脸比对分低于 75 分的记录。</Notice>
+            <Notice tone="danger">此处显示已转人工复核或证件信息比对不一致的记录。</Notice>
             <DataTable userSearchResource="verification"
               columns={[
                 ...columns.slice(0, 3),
-                { key: 'matchResult', header: '异常原因', render: (r: V) => <StatusBadge status={r.matchResult==='不一致'?'信息比对不一致':r.faceScore!==null&&r.faceScore<75?'人脸比对分过低':'人工复核'} /> },
+                { key: 'matchResult', header: '异常原因', render: (r: V) => <StatusBadge status={r.matchResult==='不一致'?'信息比对不一致':'人工复核'} /> },
                 ...columns.slice(5),
               ]}
               data={abnormal}

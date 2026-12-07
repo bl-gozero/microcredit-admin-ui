@@ -72,6 +72,7 @@ export const DataTable = defineComponent({
   exportColumns,
   emptyText = '暂无符合条件的数据',
   userSearchResource,
+  rowUserIds,
 }: {
   columns: Column<T>[]
   data: T[]
@@ -87,6 +88,7 @@ export const DataTable = defineComponent({
   exportColumns?: Column<T>[]
   emptyText?: string
   userSearchResource?: string
+  rowUserIds?: (row: T) => string[]
 }) {
       const query = queryState.value
       const filterValues = filterValuesState.value
@@ -95,7 +97,11 @@ export const DataTable = defineComponent({
       const filtered = (() => {
         const q = query.trim().toLowerCase()
         return data.filter((row) => {
-          if (matchedUsers.value && !matchedUsers.value.has(String(userSearchResource==='users'?row.id:row.userId))) return false
+          const matchingUsers = matchedUsers.value
+          if (matchingUsers) {
+            const ids = rowUserIds?.(row) ?? [String(userSearchResource==='users'?row.id:row.userId)]
+            if (!ids.some(id => matchingUsers.has(id))) return false
+          }
           if (q) {
             const matches = numericSearchKey && /^\d+$/.test(q)
               ? String(row[numericSearchKey]) === q
@@ -132,7 +138,7 @@ export const DataTable = defineComponent({
           <div class="flex flex-wrap items-center justify-between gap-3 border-b p-4">
             <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               {userSearchResource ? <form class="flex gap-2" onSubmit={(event:Event)=>{event.preventDefault();void filterUsers(userSearchResource)}}>
-                <ElInput modelValue={userQuery.value} clearable aria-label="按用户查询" placeholder="用户 ID / 手机号 / 邮箱"
+                <ElInput modelValue={userQuery.value} clearable aria-label="按用户查询" placeholder="用户 ID / 手机号"
                   {...{'onUpdate:modelValue':(value:string)=>{userQuery.value=value;if(!value)void filterUsers(userSearchResource)}}} />
                 <button type="submit" class="shrink-0 rounded border px-2" disabled={searchingUsers.value}>查找用户</button>
               </form> : null}

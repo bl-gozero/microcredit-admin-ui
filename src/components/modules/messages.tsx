@@ -1,8 +1,9 @@
-import { defineComponent, reactive, shallowRef } from 'vue'
+import { defineComponent, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { Plus, Send } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { ElMessage, ElOption, ElSelect } from 'element-plus'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -11,34 +12,35 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { messageRecords, messageTemplates, recordData, refreshAfterWrite } from '@/lib/page-data'
+import { messageRecords, messageTemplates, recordData, refreshAfterWrite, refreshWrittenResources } from '@/lib/page-data'
 
 import { apiData, canOperatePage } from '@/lib/admin-auth'
 
 type MT = (typeof messageTemplates)[number]
 type MR = (typeof messageRecords)[number]
+type MessageRecipient = { id: number; phone: string }
+const maxRecipients = 100
 
 const MessageTemplateEditor = defineComponent({
   props: { template: Object as () => MT },
   setup(props) {
-    const form = reactive({ name: '', trigger: '', channel: '', content: '' })
+    const form = reactive({ name: '', trigger: '', content: '' })
     function reset() {
       const row = props.template && recordData('message-templates', props.template.id)
       Object.assign(form, {
         name: row?.title ?? '',
         trigger: String(row?.data.trigger ?? ''),
-        channel: String(row?.data.channel ?? ''),
         content: String(row?.data.content ?? ''),
       })
     }
     async function save(reason: string) {
-      const { name, trigger, channel, content } = form
-      if (![name, trigger, channel, content].every(value => value.trim())) {
-        throw new Error('请填写模板名称、触发方式、发送渠道和正文')
+      const { name, trigger, content } = form
+      if (![name, trigger, content].every(value => value.trim())) {
+        throw new Error('请填写模板名称、触发方式和正文')
       }
       const path = props.template ? 'message-templates/' + props.template.id : 'message-templates'
       await apiData(path, props.template ? 'PATCH' : 'POST', {
-        title: name, data: { trigger, channel, content }, reason,
+        title: name, data: { trigger, content }, reason,
       })
       void refreshAfterWrite('message-templates')
     }
@@ -54,7 +56,7 @@ const MessageTemplateEditor = defineComponent({
         <div class="grid gap-3">
           <Label class="grid gap-1.5">模板名称<Input maxlength={160} value={form.name} onValueChange={(v:string) => { form.name = v }} /></Label>
           <Label class="grid gap-1.5">触发方式<Input maxlength={80} value={form.trigger} onValueChange={(v:string) => { form.trigger = v }} placeholder="例如：系统自动" /></Label>
-          <Label class="grid gap-1.5">发送渠道<Input maxlength={80} value={form.channel} onValueChange={(v:string) => { form.channel = v }} placeholder="例如：短信 / 推送" /></Label>
+          <Label class="grid gap-1.5">发送渠道<Input value="站内信" readonly /></Label>
           <Label class="grid gap-1.5">正文<Textarea rows={4} maxlength={2000} value={form.content} onValueChange={(v:string) => { form.content = v }} /></Label>
         </div>
       </ActionDialog>
@@ -62,77 +64,176 @@ const MessageTemplateEditor = defineComponent({
   },
 })
 
+function renderMessageDetails(row: MR) {
+  const content = recordData('messages', row.id)?.data.content
+  const fields = [
+    ['消息编号', row.id], ['消息标题', row.type], ['消息分类', row.category],
+    ['发送渠道', row.channel], ['发送时间', row.sentAt], ['发送状态', row.status],
+    ['失败原因', row.reason], ['收件范围', row.recipients.length === 1 ? '指定用户（1 人）' : row.userId],
+  ]
+  return (
+    <Dialog>
+      <DialogTrigger render={<Button variant="link" size="sm" class="h-auto p-0" aria-label={`查看消息 ${row.id} 的详情`} />}>详情</DialogTrigger>
+      <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>消息详情</DialogTitle>
+          <DialogDescription>{row.type || '—'}</DialogDescription>
+        </DialogHeader>
+        <dl class="grid gap-3 text-sm sm:grid-cols-2">
+          {fields.map(([label, value]) => <div key={label} class="min-w-0">
+            <dt class="text-muted-foreground">{label}</dt>
+            <dd class="break-words">{value || '—'}</dd>
+          </div>)}
+        </dl>
+        <section class="border-t pt-3">
+          <h3 class="mb-2 text-sm font-medium">正文</h3>
+          <p class="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm">{typeof content === 'string' && content.trim() ? content : '—'}</p>
+        </section>
+        {row.recipients.length > 0 && <section class="border-t pt-3">
+          <h3 class="text-sm font-medium">收件名单</h3>
+          <ul class="divide-y">
+            {row.recipients.map(recipient => <li key={recipient.id} class="flex flex-wrap justify-between gap-x-3 py-2 text-sm">
+              <span>用户 {recipient.id}</span><span>{recipient.phone}</span>
+            </li>)}
+          </ul>
+        </section>}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 const recordCols: Column<MR>[] = [
   { key: 'id', header: '消息编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
-  { key: 'userId', header: '用户编号', render: (r) => <span class="font-mono text-xs">{r.userId}</span> },
-  { key: 'userPhone', header: '手机号' },
-  { key: 'type', header: '消息类型' },
+  { key: 'userPhone', header: '手机号', render: (r) => r.recipients.length > 1 || r.userId === '全部用户' ? r.userId : r.userPhone },
+  { key: 'type', header: '消息标题' },
+  { key: 'category', header: '消息分类' },
   { key: 'channel', header: '发送渠道' },
   { key: 'sentAt', header: '发送时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.sentAt}</span> },
   { key: 'status', header: '发送状态', render: (r) => <StatusBadge status={r.status} /> },
   { key: 'reason', header: '失败原因', render: (r) => <span class="text-muted-foreground">{r.reason}</span> },
+  { key: 'actions', header: '操作', render: renderMessageDetails },
 ]
+const recordExportCols: Column<MR>[] = [
+  ...recordCols,
+  { key: 'recipientCount', header: '收件人数' },
+  { key: 'recipientIds', header: '收件用户 ID' },
+]
+const recipientUserIds = (row: MR) => row.recipients.map(recipient => recipient.id)
 
 const Composer = defineComponent({
   name: "Composer",
   inheritAttrs: false,
   setup() {
-    const form=reactive({targets:'',title:'',content:''})
-    async function send(reason:string){
-      if(!form.title.trim()||!form.content.trim()||!channelsState.value.length)throw new Error('请填写标题、正文并选择渠道')
-      await apiData('messages','POST',{title:form.title.trim(),status:'succeeded',reason,data:{
-        targets:form.targets.trim(),content:form.content.trim(),channels:channelsState.value,
-      }})
-      Object.assign(form,{targets:'',title:'',content:''})
-      await refreshAfterWrite('messages')
+    const form=reactive({category:'system',scope:'all',title:'',content:''})
+    const selected=ref<number[]>([])
+    const options=shallowRef<MessageRecipient[]>([])
+    const searching=ref(false), searchError=ref(''), searched=ref(false)
+    let searchVersion=0
+
+    function clearRecipients() {
+      searchVersion++
+      selected.value=[]
+      options.value=[]
+      searching.value=false
+      searchError.value=''
+      searched.value=false
     }
-    const channelsState = shallowRef<string[]>(['推送'])
-    const setChannels = (next: typeof channelsState.value | ((previous: typeof channelsState.value) => typeof channelsState.value)) => {
-      channelsState.value = typeof next === "function" ? next(channelsState.value) : next
+    onBeforeUnmount(()=>{searchVersion++})
+
+    async function searchRecipients(value:string) {
+      const version=++searchVersion
+      const query=value.trim()
+      searchError.value=''
+      searched.value=!!query
+      options.value=options.value.filter(option=>selected.value.includes(option.id))
+      searching.value=!!query
+      if(!query)return
+      try {
+        const {items}=await apiData<{items:MessageRecipient[]}>('messages/recipients?q='+encodeURIComponent(query))
+        if(version!==searchVersion)return
+        const combined=new Map(options.value.map(option=>[option.id,option]))
+        for(const item of items)combined.set(item.id,item)
+        options.value=[...combined.values()]
+      } catch(error) {
+        if(version===searchVersion)searchError.value=error instanceof Error?error.message:'搜索用户失败'
+      } finally {
+        if(version===searchVersion)searching.value=false
+      }
+    }
+
+    async function send(reason:string){
+      if(!form.title.trim()||!form.content.trim())throw new Error('请填写消息标题和正文')
+      const targeted=form.scope==='selected'
+      if(targeted && (!selected.value.length || selected.value.length>maxRecipients)){
+        throw new Error(`请选择 1–${maxRecipients} 位接收用户`)
+      }
+      await apiData('messages','POST',{
+        title:form.title.trim(),content:form.content.trim(),category:form.category,reason,
+        ...(targeted ? {userIds:selected.value} : {}),
+      })
+      Object.assign(form,{title:'',content:''})
+      clearRecipients()
+      if(await refreshWrittenResources('站内信已发送，列表刷新失败','messages')) ElMessage.success('站内信已发送')
     }
 
     return () => {
-      const channels = channelsState.value
-      const toggle = (c: string, v: boolean) => setChannels((p) => (v ? [...p, c] : p.filter((x) => x !== c)))
+      const system=form.category==='system'
+      const targeted=form.scope==='selected'
       return (
         <Card class="max-w-2xl">
           <CardHeader>
-            <CardTitle class="text-sm">手动发送消息</CardTitle>
-            <CardDescription class="text-xs">向指定用户或用户分组发送运营 / 服务通知。</CardDescription>
+            <CardTitle class="text-sm">手动发送站内信</CardTitle>
+            <CardDescription class="text-xs">系统消息可发给全员或指定用户，贷／还款消息仅发给指定用户。</CardDescription>
           </CardHeader>
           <CardContent class="flex flex-col gap-4">
             <div class="flex flex-col gap-1.5">
-              <Label for="msg-target">接收对象</Label>
-              <Input id="msg-target" value={form.targets} onValueChange={(v:string)=>{form.targets=v}} placeholder="输入用户编号，多个用逗号分隔；留空发送给全部用户" />
+              <Label for="msg-category">消息分类</Label>
+              <select id="msg-category" class="h-9 rounded-md border bg-background px-3 text-sm" value={form.category}
+                onChange={(event:Event)=>{
+                  form.category=(event.target as HTMLSelectElement).value
+                  form.scope=form.category==='system'?'all':'selected'
+                  clearRecipients()
+                }}>
+                <option value="system">系统</option>
+                <option value="loan">贷／还款</option>
+              </select>
             </div>
-            <fieldset class="flex flex-col gap-2">
-              <legend class="mb-1.5 text-sm font-medium">发送渠道</legend>
-              <div class="flex gap-4">
-                {['短信', '推送', '邮件'].map((c) => (
-                  <Label key={c} class="font-normal">
-                    <Checkbox checked={channels.includes(c)} onCheckedChange={(v: boolean) => toggle(c, v === true)} />
-                    {c}
-                  </Label>
-                ))}
-              </div>
-            </fieldset>
+            <div class="flex flex-col gap-1.5">
+              <Label for="msg-target">接收对象</Label>
+              <select key={form.category} id="msg-target" class="h-9 rounded-md border bg-background px-3 text-sm" value={form.scope}
+                onChange={(event:Event)=>{form.scope=(event.target as HTMLSelectElement).value;clearRecipients()}}>
+                {system && <option value="all">全部用户</option>}
+                <option value="selected">指定用户</option>
+              </select>
+              {targeted && <>
+                <ElSelect id="msg-recipients" aria-label="搜索并选择收件人" modelValue={selected.value} multiple filterable remote clearable
+                  multipleLimit={maxRecipients} remoteMethod={searchRecipients} loading={searching.value}
+                  placeholder="搜索手机号或用户编号"
+                  noDataText={searched.value?'未找到匹配用户':'输入手机号或用户编号搜索'}
+                  {...{'onUpdate:modelValue':(ids:number[])=>{selected.value=[...new Set(ids)]}}}>
+                  {options.value.map(option=><ElOption key={option.id} value={option.id}
+                    label={option.phone?`${option.phone}（用户 ${option.id}）`:`用户 ${option.id}`} />)}
+                </ElSelect>
+                {searchError.value && <p role="alert" class="text-xs text-destructive">{searchError.value}</p>}
+              </>}
+            </div>
             <div class="flex flex-col gap-1.5">
               <Label for="msg-title">消息标题</Label>
-              <Input id="msg-title" value={form.title} onValueChange={(v:string)=>{form.title=v}} placeholder="例如：还款提醒" />
+              <Input id="msg-title" maxlength={160} value={form.title} onValueChange={(v:string)=>{form.title=v}} placeholder="例如：还款提醒" />
             </div>
             <div class="flex flex-col gap-1.5">
               <Label for="msg-body">消息内容</Label>
-              <Textarea id="msg-body" value={form.content} onValueChange={(v:string)=>{form.content=v}} rows={4} placeholder="支持变量：{userName} {amount} {dueDate}" />
+              <Textarea id="msg-body" maxlength={2000} value={form.content} onValueChange={(v:string)=>{form.content=v}} rows={4} />
             </div>
             <div>
               <ActionDialog
                 trigger={
-                  <Button>
+                  <Button disabled={targeted && selected.value.length===0}>
                     <Send data-icon="inline-start" /> 发送
                   </Button>
                 }
-                title="确认模拟发送消息" requireReason onConfirm={send}
-                description={`将通过 ${channels.join(' / ') || '—'} 生成模拟发送记录。`}
+                title="确认发送站内信" requireReason onConfirm={send}
+                description={targeted?`这条${system?'系统':'贷／还款'}消息仅发送给已选的 ${selected.value.length} 位用户。`:'这条系统消息将发送给全部用户。'}
               />
             </div>
           </CardContent>
@@ -209,7 +310,7 @@ export const MessagesModule = defineComponent({
             <DataTable columns={tplCols} data={templates} rowKey="id" numericSearchKey="id" searchKeys={['name']} toolbar={canOperatePage() ? <MessageTemplateEditor /> : undefined} />
           </TabsContent>
           <TabsContent value="send">
-            <Composer />
+            {canOperatePage() ? <Composer /> : <p class="text-sm text-muted-foreground">当前账号没有站内信发送权限。</p>}
           </TabsContent>
           <TabsContent value="records">
             <DataTable
@@ -217,10 +318,11 @@ export const MessagesModule = defineComponent({
               data={messageRecords}
               rowKey="id"
               exportName="发送记录" userSearchResource="messages"
+              exportColumns={recordExportCols} rowUserIds={recipientUserIds}
               numericSearchKey="id"
               searchKeys={['id', 'userId']}
               filters={[
-                { key: 'channel', label: '渠道', options: ['短信', '推送', '邮件'] },
+                { key: 'channel', label: '渠道', options: ['站内信', '短信', '推送', '邮件'] },
                 { key: 'status', label: '状态', options: ['发送成功', '发送中', '发送失败'] },
               ]}
             />

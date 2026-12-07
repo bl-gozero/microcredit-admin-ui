@@ -1,0 +1,8 @@
+.article-wang-toolbar{position:relative;z-index:2}
+.article-wang-content{height:340px}
+.article-wang-content .w-e-text-container ul{list-style:disc}
+.article-wang-content .w-e-text-container ol{list-style:decimal}
+.article-wang-content .w-e-text-container ul,.article-wang-content .w-e-text-container ol{padding-left:1.5rem}
+.article-wang-content .w-e-text-container img{max-width:100%}
+.article-wang-content [data-article-list-number]{font-size:0}
+.article-wang-content [data-article-list-number]::before{content:attr(data-article-list-number);font-size:1rem;margin-right:.5em}

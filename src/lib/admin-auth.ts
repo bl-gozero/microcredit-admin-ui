@@ -38,7 +38,7 @@ async function responseError(response: Response, fallback: string) {
 export async function apiData<T>(path: string, method = 'GET', payload?: object): Promise<T> {
   const send = () => fetch('/api/admin/' + path, {
     method, credentials: 'same-origin',
-    ...(payload === undefined ? {} : {
+    ...(payload instanceof Blob ? { body: payload } : payload === undefined ? {} : {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     }),
   })
@@ -75,6 +75,17 @@ export function checkAdminSession() {
     })().finally(() => { sessionCheck = undefined })
   }
   return sessionCheck
+}
+
+export async function loadVerificationPhoto(id: string, kind: string) {
+  const send = () => fetch('/api/admin/demo/verification/' + encodeURIComponent(id) + '/photos/' + encodeURIComponent(kind),
+    { credentials: 'same-origin', cache: 'no-store' })
+  let result = await send()
+  if (result.status === 401 && await checkAdminSession()) result = await send()
+  if (result.status === 403) throw new Error('没有查看证件照片的权限')
+  if (result.status === 404) throw new Error('该照片当前不可用')
+  if (!result.ok || !result.headers.get('Content-Type')?.startsWith('image/')) throw new Error('照片加载失败')
+  return result.blob()
 }
 
 export async function loadAdminCaptcha(): Promise<Captcha> {

@@ -72,7 +72,6 @@ export const users = Array.from({ length: 48 }, (_, i) => {
     id: `U${100231 + i * 7}`,
     name: `${pick(FIRST)} ${pick(LAST)}`,
     phone: `+63 9${between(10, 99)} ${between(100, 999)} ${between(1000, 9999)}`,
-    email: `user${100231 + i * 7}@mail.com`,
     registeredAt: dateOffset(between(0, 120)),
     lastLoginAt: dateOffset(between(0, 5)),
     country: pick(COUNTRIES),
@@ -127,7 +126,7 @@ export const verifications = users.slice(0, 24).map((u, i) => ({
   submittedAt: dateOffset(Math.floor(i / 2)),
   status: pick(['待审核', '待审核', '审核中', '审核通过', '审核通过', '审核失败', '人工复核'] as const),
   reviewer: pick(['—', '王敏', '李娜', '陈涛']),
-  faceScore: between(62, 99),
+
   docExpiry: futureDate(between(200, 2400)),
   matchResult: pick(['一致', '一致', '一致', '姓名不一致', '证件号模糊']),
 }))
@@ -277,6 +276,7 @@ export const messageRecords = Array.from({ length: 24 }, (_, i) => {
     id: `M${between(1000000, 9999999)}`,
     userId: users[(i * 3) % users.length].id,
     type: pick(messageTemplates).name,
+    category: '—',
     sentAt: dateOffset(Math.floor(i / 4)),
     channel: pick(['短信', '推送', '邮件']),
     status,
