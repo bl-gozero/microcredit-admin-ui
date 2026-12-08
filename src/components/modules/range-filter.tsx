@@ -1,10 +1,11 @@
+import { reportTimeZone } from '@/lib/admin-time'
 import { defineComponent, shallowRef } from 'vue'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { reloadOverview } from '@/lib/page-data'
 
 const RANGES = ['今日', '昨日', '最近七天', '最近三十天', '本月', '上月', '自定义'] as const
-const calendar = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'})
+const calendar = new Intl.DateTimeFormat('sv-SE',{timeZone:reportTimeZone,year:'numeric',month:'2-digit',day:'2-digit'})
 
 export const RangeFilter = defineComponent({
   name: "RangeFilter",
@@ -38,6 +39,7 @@ export const RangeFilter = defineComponent({
       const range = rangeState.value
       return (
         <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-muted-foreground">统计日期按北京时间</span>
           <div role="radiogroup" aria-label="统计时间范围" class="inline-flex flex-wrap gap-0.5 rounded-lg border bg-card p-1">
             {RANGES.map((r) => (
               <button

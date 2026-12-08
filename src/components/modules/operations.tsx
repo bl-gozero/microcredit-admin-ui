@@ -8,7 +8,7 @@ import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
 import { AnnouncementCreate, announcementTypes } from '@/components/modules/announcement-create'
-import { announcementBody, announcements, channelStats, publishAnnouncement, reloadResource, withdrawAnnouncement } from '@/lib/page-data'
+import { announcementBody, announcements, channelStats, publishAnnouncement, reloadResource, showAnnouncements, withdrawAnnouncement } from '@/lib/page-data'
 import { num } from '@/lib/format'
 import { apiData } from '@/lib/admin-auth'
 
@@ -33,11 +33,11 @@ const announcementColumns = (publish:(code:string,reason:string)=>Promise<void>,
           <AnnouncementCreate notice={r} disabled={refreshing()} onSaved={edited} />}
         {r.status === '已发布' ? (
           canEdit() && <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">撤回</Button>}
-            title={`撤回公告「${r.title}」`} requireReason destructive
+            title={`撤回公告「${r.title}」`}  destructive
             onConfirm={(reason:string)=>withdrawAnnouncement(r.id,reason)} />
         ) : ['草稿','待发布'].includes(r.status) ? (
           <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0" disabled={refreshing()}>发布</Button>}
-            title={`发布公告「${r.title}」`} requireReason reasonLabel="发布原因" confirmLabel="确认发布"
+            title={`发布公告「${r.title}」`}  reasonLabel="发布原因" confirmLabel="确认发布"
             onConfirm={(reason:string)=>publish(r.id,reason)}>
             <p class="max-h-44 overflow-auto whitespace-pre-wrap break-words text-sm">{announcementBody(r.id)}</p>
           </ActionDialog>
@@ -62,10 +62,26 @@ const chartConfig = {
   disbursed: { label: '放款', color: 'var(--chart-3)' },
 } satisfies ChartConfig
 
+const PromotionStatistics = () => (
+  <div class="flex flex-col gap-4">
+    <Card>
+      <CardHeader>
+        <CardTitle class="text-sm">渠道转化漏斗</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <TrendChart data={channelStats} config={chartConfig} keys={["registered", "applied", "disbursed"]} category="name" mode="bar" />
+      </CardContent>
+    </Card>
+    <DataTable columns={statCols} data={channelStats} rowKey="name" exportName="推广统计" />
+  </div>
+)
+
 export const OperationsModule = defineComponent({
   name: "OperationsModule",
   inheritAttrs: false,
   setup() {
+    if (!showAnnouncements) return () => <PromotionStatistics />
+
     const refreshing=ref(false)
     const refreshFailed=ref(false)
     const canEdit=ref(false)
@@ -128,15 +144,7 @@ export const OperationsModule = defineComponent({
             />
           </TabsContent>
           <TabsContent value="promotion" class="flex flex-col gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle class="text-sm">渠道转化漏斗</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <TrendChart data={channelStats} config={chartConfig} keys={["registered", "applied", "disbursed"]} category="name" mode="bar" />
-              </CardContent>
-            </Card>
-            <DataTable columns={statCols} data={channelStats} rowKey="name" exportName="推广统计" />
+            <PromotionStatistics />
           </TabsContent>
         </Tabs>
       )

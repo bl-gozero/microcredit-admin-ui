@@ -34,18 +34,18 @@ const ProductDialog = defineComponent({
     }
     async function save(status:'draft'|'pending') {
       if(saving.value)return
-      const {name='',min='',max='',term='7',sort='',repayment='到期一次性还款',region='',description='',reason='',contractTemplateId=''}=form.value
+      const {name='',min='',max='',term='7',sort='',repayment='到期一次性还款',region='',description='',contractTemplateId=''}=form.value
       if(!contractTemplateId){error.value='请选择合同模板';return}
       const amount=/^\d+(\.\d{1,2})?$/
-      if(!name.trim()||!reason.trim()||!amount.test(min)||!amount.test(max)||Number(min)<=0||Number(max)<Number(min)||
+      if(!name.trim()||!amount.test(min)||!amount.test(max)||Number(min)<=0||Number(max)<Number(min)||
         !validProductDays(term)||(sort&&!/^\d+$/.test(sort))){
-        error.value='请填写产品名称、有效金额和操作原因，期限须为 1–365 天'
+        error.value='请填写产品名称、有效金额，期限须为 1–365 天'
         return
       }
       saving.value=true
       error.value=''
       try {
-        await apiData('products','POST',{title:name.trim(),status,reason:reason.trim(),data:{
+        await apiData('products','POST',{title:name.trim(),status,data:{
           currency:'USD',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
           interestBps:500,serviceBps:300,auditBps:200,penaltyDaily:200,penaltyCap:1000,
           sort:Number(sort),repayment,region,termDays:Number(term),description:description.trim(),
@@ -92,8 +92,6 @@ const ProductDialog = defineComponent({
               <div class="flex flex-col gap-1.5 sm:col-span-2">
                 <Label for="p-desc">产品描述 / 申请条件</Label>
                 <Textarea id="p-desc" value={form.value.description??''} onValueChange={(value:string)=>{form.value.description=value}} />
-                <Label for="product-reason">操作原因</Label>
-                <Textarea id="product-reason" maxlength={500} value={form.value.reason??''} onValueChange={(value:string)=>{form.value.reason=value}} />
               </div>
             </div>
             <DialogFooter>
@@ -145,7 +143,7 @@ export const ProductsModule = defineComponent({
                   trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">下线</Button>}
                   title={`下线产品「${r.name}」`}
                   description="下线后用户将无法申请该产品，已放款借款不受影响。"
-                  requireReason
+
                   destructive
                   confirmLabel="确认下线"
                   onConfirm={(reason:string) => setStatus(r.id, '已下线',reason)}

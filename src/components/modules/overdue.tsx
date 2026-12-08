@@ -51,7 +51,7 @@ export const OverdueModule = defineComponent({
                   </Button>
                 }
                 title={`向 ${r.userName} 发送还款提醒`}
-                requireReason description={`将向该用户发送站内还款提醒，当前应还 ${money(r.total)}。`}
+                 description={`将向该用户发送站内还款提醒，当前应还 ${money(r.total)}。`}
                 onConfirm={async (reason:string) => {
                   await mutateRow('overdue',r.id,'POST','/remind',{reason})
                   if(await refreshWrittenResources('发送成功，列表刷新失败','overdue')) ElMessage.success('发送成功')

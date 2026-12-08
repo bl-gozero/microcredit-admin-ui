@@ -41,7 +41,7 @@ router.beforeEach(async (to) => {
         if (to.path === '/') return navItems.find(item=>canViewPage(item.href))?.href ?? {name:'forbidden'}
         return { name:'forbidden' }
       }
-      await loadPageData(to.path)
+      if (to.path !== '/permissions') await loadPageData(to.path)
       return true
     }
   } catch {

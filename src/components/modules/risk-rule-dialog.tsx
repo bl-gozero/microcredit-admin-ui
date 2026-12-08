@@ -14,20 +14,20 @@ export const RiskRuleDialog = defineComponent({
   props:{rule:Object as PropType<Rule>},
   setup(props){
     const open=ref(false), saving=ref(false), error=ref('')
-    const form=ref({title:'',description:'',action:'',reason:''})
+    const form=ref({title:'',description:'',action:''})
     const field=useId()
     function setOpen(value:boolean){
       if(saving.value)return
       error.value=''
-      form.value={title:props.rule?.name??'',description:props.rule?.desc??'',action:props.rule?.action??'',reason:''}
+      form.value={title:props.rule?.name??'',description:props.rule?.desc??'',action:props.rule?.action??''}
       open.value=value
     }
     async function save(event:Event){
       event.preventDefault()
       if(saving.value)return
-      const {title,description,action,reason}=form.value
-      if(!title.trim()||!description.trim()||!actions.includes(action)||!reason.trim()){
-        error.value='请填写规则名称、触发条件、命中动作和操作原因'
+      const {title,description,action}=form.value
+      if(!title.trim()||!description.trim()||!actions.includes(action)){
+        error.value='请填写规则名称、触发条件、命中动作'
         return
       }
       saving.value=true;error.value=''
@@ -35,7 +35,7 @@ export const RiskRuleDialog = defineComponent({
         const row=props.rule&&recordData('risk',props.rule.recordId)
         if(props.rule&&!row)throw new Error('规则不存在，请刷新列表')
         await apiData(row?'risk/'+row.id:'risk',row?'PATCH':'POST',{
-          title:title.trim(),reason:reason.trim(),data:{kind:'rule',description:description.trim(),action},
+          title:title.trim(),data:{kind:'rule',description:description.trim(),action},
         })
         open.value=false
         await refreshAfterWrite('risk')
@@ -60,8 +60,6 @@ export const RiskRuleDialog = defineComponent({
               <option value="">请选择命中动作</option>
               {actions.map(action=><option key={action} value={action}>{action}</option>)}
             </select></div>
-          <div class="grid gap-1.5"><Label for={field+'-reason'}>操作原因</Label>
-            <Textarea id={field+'-reason'} value={form.value.reason} maxlength={500} disabled={saving.value} onValueChange={(v:string)=>{form.value.reason=v}}/></div>
           <DialogFooter>
             <Button nativeType="button" variant="outline" disabled={saving.value} onClick={()=>setOpen(false)}>取消</Button>
             <Button nativeType="submit" disabled={saving.value}>{saving.value?'正在保存':'保存'}</Button>

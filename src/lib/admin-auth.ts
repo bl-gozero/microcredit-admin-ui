@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import { adminTimeZone, setAdminTimeZone } from './admin-time'
 
 interface AdminAccount {
   id: number
@@ -71,6 +72,14 @@ export function checkAdminSession() {
         if(!grants.ok)throw await responseError(grants,'无法读取页面权限')
         pageGrants.value=await grants.json()
       }
+      try {
+        const currentZone = adminTimeZone.value
+        const display = await adminRequest('settings/display-time')
+        if (display.ok) {
+          const { timeZone } = await display.json()
+          if (adminTimeZone.value === currentZone) setAdminTimeZone(timeZone)
+        }
+      } catch { /* Keep the current display preference until the next session check. */ }
       return true
     })().finally(() => { sessionCheck = undefined })
   }

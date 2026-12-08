@@ -40,7 +40,7 @@ export const UserAccountActions = defineComponent({
               }
               title="解除账户限制"
               description="解除后用户可正常登录、申请贷款。"
-              requireReason
+
               onConfirm={(reason:string) => update('active','正常',reason)}
             />
           ) : status === '正常' ? (
@@ -52,7 +52,7 @@ export const UserAccountActions = defineComponent({
               }
               title="限制账户功能"
               description="限制后用户无法发起新的贷款申请，已有借款不受影响。"
-              requireReason
+
               destructive
               confirmLabel="确认限制"
               onConfirm={(reason:string) => update('restricted','受限',reason)}
@@ -73,8 +73,7 @@ export const UserAccountActions = defineComponent({
             }
             title="注销用户账号"
             description="注销后用户将退出登录，无法再次登录。用户资料及业务记录仍可在后台查看。"
-            requireReason
-            reasonLabel="注销原因"
+
             destructive
             confirmLabel="确认注销"
             onConfirm={(reason:string) => update('closed','已注销',reason)}

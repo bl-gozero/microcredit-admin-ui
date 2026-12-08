@@ -47,10 +47,10 @@ const ReviewSheet = defineComponent({
               {canReview(row) && !hasCompleteIdentity(row) && <Notice>通过审核需要身份证正面、背面和手持照，请退回后重新提交。</Notice>}
             </div>
             {canReview(row) && <SheetFooter class="flex-row flex-wrap justify-end">
-              {row.state==='pending' && <ActionDialog trigger={<Button variant="outline">转人工复核</Button>} title="转人工复核" requireReason onConfirm={(reason:string) => onChange('review',reason)} />}
+              {row.state==='pending' && <ActionDialog trigger={<Button variant="outline">转人工复核</Button>} title="转人工复核"  onConfirm={(reason:string) => onChange('review',reason)} />}
               <ActionDialog trigger={<Button variant="outline">要求重新提交</Button>} title="要求用户重新提交" requireReason reasonLabel="重新提交原因" onConfirm={(reason:string) => onChange('resubmit',reason)} />
               <ActionDialog trigger={<Button variant="destructive">拒绝</Button>} title="拒绝认证" requireReason reasonLabel="拒绝原因" destructive confirmLabel="确认拒绝" onConfirm={(reason:string) => onChange('reject',reason)} />
-              {hasCompleteIdentity(row) && <ActionDialog trigger={<Button>审核通过</Button>} title="确认审核通过" description="正常账号审核通过后可发起贷款申请。" requireReason onConfirm={(reason:string) => onChange('approve',reason)} />}
+              {hasCompleteIdentity(row) && <ActionDialog trigger={<Button>审核通过</Button>} title="确认审核通过" description="正常账号审核通过后可发起贷款申请。"  onConfirm={(reason:string) => onChange('approve',reason)} />}
             </SheetFooter>}
           </SheetContent>
         </Sheet>

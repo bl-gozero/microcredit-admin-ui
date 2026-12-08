@@ -51,7 +51,7 @@ const MessageTemplateEditor = defineComponent({
           : <Button size="sm" onClick={reset}><Plus data-icon="inline-start" />新增模板</Button>}
         title={props.template ? '编辑消息模板' : '新增消息模板'}
         description={props.template ? '修改模板内容，保留当前启停状态。' : '新模板保存后默认停用。'}
-        requireReason confirmLabel="保存" onConfirm={save}
+         confirmLabel="保存" onConfirm={save}
       >
         <div class="grid gap-3">
           <Label class="grid gap-1.5">模板名称<Input maxlength={160} value={form.name} onValueChange={(v:string) => { form.name = v }} /></Label>
@@ -232,7 +232,7 @@ const Composer = defineComponent({
                     <Send data-icon="inline-start" /> 发送
                   </Button>
                 }
-                title="确认发送站内信" requireReason onConfirm={send}
+                title="确认发送站内信"  onConfirm={send}
                 description={targeted?`这条${system?'系统':'贷／还款'}消息仅发送给已选的 ${selected.value.length} 位用户。`:'这条系统消息将发送给全部用户。'}
               />
             </div>
@@ -269,7 +269,7 @@ export const MessagesModule = defineComponent({
                 class={`size-4 rounded border text-xs leading-none focus-visible:ring-2 ${enabled ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>
                 {enabled ? '✓' : ''}
               </button>}
-              title={`确认${action}模板`} requireReason
+              title={`确认${action}模板`}
               onConfirm={async (reason:string) => {
                 await apiData(`message-templates/${r.id}/status`, 'POST', { reason, status: enabled ? 'disabled' : 'active' })
                 const index = messageTemplates.findIndex(template => template.id === r.id)
@@ -288,7 +288,7 @@ export const MessagesModule = defineComponent({
             <ActionDialog
               trigger={<Button variant="ghost" size="sm" class="text-destructive">删除</Button>}
               title="删除消息模板" description={`确认删除「${r.name}」？历史发送记录仍可查看。`}
-              destructive requireReason confirmLabel="删除"
+              destructive  confirmLabel="删除"
               onConfirm={async (reason:string) => {
                 await apiData(`message-templates/${r.id}/archive`, 'POST', { reason })
                 const index = messageTemplates.findIndex(template => template.id === r.id)

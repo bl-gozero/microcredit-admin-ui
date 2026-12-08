@@ -16,8 +16,7 @@ export const ProductEditDialog = defineComponent({
   props: { code: { type: String, required: true } },
   emits: { close: () => true },
   setup(props,{emit}) {
-    const form=ref({name:'',min:'',max:'',sort:'0',region:'',description:'',reason:'',termDays:'7',repayment:'到期一次性还款',contractTemplateId:''})
-    const currency=ref('')
+    const form=ref({name:'',min:'',max:'',sort:'0',region:'',description:'',termDays:'7',repayment:'到期一次性还款',contractTemplateId:''})
     const digits=ref(2)
     const id=ref(0)
     const loading=ref(false)
@@ -29,19 +28,17 @@ export const ProductEditDialog = defineComponent({
       const request=++sequence
       error.value=''
       id.value=0
-      currency.value=''
       loading.value=!!code
       if(!code)return
       try {
         const row=await loadProduct(code)
         if(request!==sequence)return
         const values=row.data
-        currency.value=String(values.currency??'')
-        digits.value=currencyDigits(currency.value)
+        digits.value=currencyDigits(String(values.currency??''))
         const amount=(value:unknown)=>typeof value==='number'?(value/10**digits.value).toFixed(digits.value):''
         form.value={
           name:row.title,min:amount(values.min),max:amount(values.max),
-          sort:String(values.sort??0),region:String(values.region??''),description:String(values.description??''),reason:'',
+          sort:String(values.sort??0),region:String(values.region??''),description:String(values.description??''),
           termDays:String(values.termDays??7),repayment:String(values.repayment||'到期一次性还款'),
           contractTemplateId:String(values.contractTemplateId??''),
         }
@@ -57,11 +54,11 @@ export const ProductEditDialog = defineComponent({
       event.preventDefault()
       if(!id.value||saving.value)return
       const input=Object.fromEntries(Object.entries(form.value).map(([key,value])=>[key,value.trim()]))
-      const {name,min,max,sort,reason}=input
+      const {name,min,max,sort}=input
       if(!input.contractTemplateId){error.value='请选择合同模板';return}
       const isAmount=(value:string)=>/^\d+(?:\.\d+)?$/.test(value)&&Number(value)>0&&
         (value.split('.')[1]?.length??0)<=digits.value
-      if(!name||!reason){error.value='请填写产品名称和修改原因';return}
+      if(!name){error.value='请填写产品名称';return}
       if(!isAmount(min)||!isAmount(max)||Number(min)>Number(max)){
         error.value=`请输入有效金额（最多 ${digits.value} 位小数），最低金额不能高于最高金额`;return
       }
@@ -85,10 +82,6 @@ export const ProductEditDialog = defineComponent({
         {error.value&&<p role="alert" class="text-sm text-destructive">{error.value}</p>}
         {loading.value?<p role="status">正在加载产品资料</p>:id.value?<form class="flex flex-col gap-4" onSubmit={save}>
           <div class="grid gap-3 sm:grid-cols-2">
-            {([['code','产品编号',props.code],['currency','币种',currency.value]] as const)
-              .map(([key,label,value])=><div key={key} class="flex flex-col gap-1.5">
-                <Label for={'edit-product-'+key}>{label}</Label><Input id={'edit-product-'+key} value={value} readonly />
-              </div>)}
             {fields.map(([key,label,maxlength])=><div key={key} class="flex flex-col gap-1.5">
               <Label for={'edit-product-'+key}>{label}</Label>
               <Input id={'edit-product-'+key} value={form.value[key]} maxlength={maxlength} disabled={saving.value}
@@ -105,11 +98,6 @@ export const ProductEditDialog = defineComponent({
             <Label for="edit-product-description">产品描述 / 申请条件</Label>
             <Textarea id="edit-product-description" value={form.value.description} maxlength={2000} disabled={saving.value}
               onValueChange={(value:string)=>{form.value.description=value}} />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <Label for="edit-product-reason">修改原因</Label>
-            <Input id="edit-product-reason" value={form.value.reason} maxlength={500} disabled={saving.value}
-              onValueChange={(value:string)=>{form.value.reason=value}} />
           </div>
           <DialogFooter>
             <Button nativeType="button" variant="outline" disabled={saving.value} onClick={()=>emit('close')}>取消</Button>

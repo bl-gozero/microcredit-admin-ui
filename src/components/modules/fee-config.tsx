@@ -152,8 +152,7 @@ export const FeeConfig = defineComponent({
                   }
                   title="确认修改费用规则"
                   description={`借款费用合计 ${upfrontRate}%，罚息 ${cfg.penaltyDailyRate}%/天，每日违约金 ${money(cfg.liquidatedDailyRate)}（封顶 ${money(cfg.liquidatedCapRate)}）。`}
-                  requireReason
-                  reasonLabel="修改原因"
+
                   onConfirm={async (reason:string) => {
                     if(!product||!editable)throw new Error('当前产品费用只读')
                     saving.value=true

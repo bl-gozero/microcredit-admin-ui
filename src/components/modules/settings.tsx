@@ -1,6 +1,7 @@
 import { canOperatePage } from '@/lib/admin-auth'
+import { adminTimeZone, reportTimeZone, setAdminTimeZone, zoneOptions } from '@/lib/admin-time'
 import { defineComponent, onMounted, reactive, ref, shallowRef } from 'vue'
-import { ElTimePicker } from 'element-plus'
+import { ElMessage, ElOption, ElSelect, ElTimePicker } from 'element-plus'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -38,7 +39,7 @@ const CreditRulesCard = defineComponent({
   setup(){
     const saved=ref<CreditResponse>()
     const inputs=reactive<Record<string,string>>({})
-    const reason=ref(''), error=ref(''), notice=ref('')
+    const error=ref(''), notice=ref('')
     const loading=ref(false), saving=ref(false)
     async function load(){
       if(loading.value)return
@@ -54,7 +55,6 @@ const CreditRulesCard = defineComponent({
       if(!canOperatePage()||saving.value||!saved.value)return
       error.value=''
       notice.value=''
-      if(!reason.value.trim()){error.value='请填写操作原因';return}
       const rules:Partial<CreditRules>={}
       for(const [key,label,scale] of creditFields){
         const digits=scale===10000?4:scale===100?2:0
@@ -68,15 +68,14 @@ const CreditRulesCard = defineComponent({
       }
       saving.value=true
       try{
-        await apiData('settings/credit-increase','PUT',{rules,reason:reason.value.trim()})
-        reason.value=''
+        await apiData('settings/credit-increase','PUT',{rules})
         notice.value='提额规则已保存'
         await load()
       }catch(e){error.value=e instanceof Error?e.message:'提额规则保存失败'}
       finally{saving.value=false}
     }
     onMounted(load)
-    return ()=> <Card class="mt-4 max-w-3xl">
+    return ()=> <Card>
       <CardHeader><CardTitle class="text-sm">初始额度与结清提额规则</CardTitle><CardDescription>未匹配手机型号时使用默认初始额度，结清后按提额规则判断。</CardDescription></CardHeader>
       <CardContent class="grid gap-4 sm:grid-cols-2">
         {error.value&&<p role="alert" class="text-sm text-destructive sm:col-span-2">{error.value}</p>}
@@ -88,13 +87,9 @@ const CreditRulesCard = defineComponent({
               disabled={!canOperatePage()||saving.value} onValueChange={(v:string)=>{inputs[key]=v}} />
           </div>)}
           {saved.value.incompleteHistory>0&&<p class="text-sm text-muted-foreground sm:col-span-2">有 {saved.value.incompleteHistory} 笔历史结清记录缺少账单或还款时间，待核对。{saved.value.incompleteApplicationCodes.join('、')}{saved.value.incompleteHistory>saved.value.incompleteApplicationCodes.length?'（仅显示前 25 笔）':''}</p>}
-          {canOperatePage()&&<div class="grid gap-1.5 sm:col-span-2">
-            <Label for="credit-reason">操作原因</Label>
-            <Input id="credit-reason" maxlength={500} value={reason.value} disabled={saving.value} onValueChange={(v:string)=>{reason.value=v}} />
-          </div>}
         </>:loading.value?<p role="status">正在加载提额规则</p>:null}
       </CardContent>
-      <CardFooter class="gap-2">
+      <CardFooter class="flex-wrap justify-end gap-2">
         {error.value&&!saving.value&&<Button variant="outline" disabled={loading.value} onClick={load}>重新加载</Button>}
         {canOperatePage()&&<Button disabled={saving.value||loading.value||!saved.value} onClick={save}>{saving.value?'保存中…':'保存提额规则'}</Button>}
       </CardFooter>
@@ -145,7 +140,7 @@ const ConfigEditor = defineComponent({
       trigger={<Button size="sm" variant={props.row ? 'ghost' : 'default'} onClick={reset}>{props.row ? '编辑' : `新增${configLabel[props.resource]}`}</Button>}
       title={`${props.row ? '编辑' : '新增'}${configLabel[props.resource]}`}
       description={props.row ? undefined : '新增配置默认停用。'}
-      confirmLabel="保存" requireReason onConfirm={save}
+      confirmLabel="保存"  onConfirm={save}
     >
       <div class="grid gap-3">
         {input('name', `${configLabel[props.resource]}名称`, 160)}
@@ -170,7 +165,7 @@ function configStatus(resource: ConfigResource, row: CC | PC) {
       class={`size-4 rounded border text-xs leading-none focus-visible:ring-2 ${row.enabled ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>
       {row.enabled ? '✓' : ''}
     </button>}
-    title={`确认${action}「${row.name}」`} requireReason
+    title={`确认${action}「${row.name}」`}
     onConfirm={(reason:string) => saveSystemConfig(resource, configPath(resource, row)+'/status', 'POST', { reason, status: row.enabled ? 'disabled' : 'active' })}
   />
 }
@@ -190,7 +185,7 @@ function configActions(resource: ConfigResource, row: CC | PC) {
       <ActionDialog
         trigger={<Button size="sm" variant="ghost" class="text-destructive">删除</Button>}
         title={`删除「${row.name}」`} description="删除后配置会从列表隐藏，历史记录仍可查询。"
-        confirmLabel="删除" destructive requireReason
+        confirmLabel="删除" destructive
         onConfirm={(reason:string) => saveSystemConfig(resource, configPath(resource, row)+'/archive', 'POST', { reason })}
       />
     </>}
@@ -212,6 +207,48 @@ const Field = defineComponent({
       )
     }
     return () => render(attrs as never)
+  },
+})
+
+const AdminTimeZoneCard = defineComponent({
+  setup() {
+    const draft = ref<string>()
+    const busy = ref(false)
+    const error = ref('')
+    async function save() {
+      if (!draft.value || busy.value || !canOperatePage()) return
+      busy.value = true
+      error.value = ''
+      try {
+        const saved = await apiData<{timeZone:string}>('settings/display-time', 'PUT', {timeZone:draft.value})
+        setAdminTimeZone(saved.timeZone)
+        draft.value = undefined
+        ElMessage.success('时间显示时区已保存')
+      } catch (cause) {
+        error.value = cause instanceof Error ? cause.message : '保存时区失败'
+      } finally { busy.value = false }
+    }
+    return () => {
+      const value = draft.value ?? adminTimeZone.value
+      const options = zoneOptions.includes(value) ? zoneOptions : [value, ...zoneOptions]
+      return <Card>
+        <CardHeader>
+          <CardTitle class="text-sm">时间显示时区</CardTitle>
+          <CardDescription>适用于所有后台账号的列表、详情和明细导出，使用 24 小时制。统计日和日期筛选按北京时间。</CardDescription>
+        </CardHeader>
+        <CardContent class="grid gap-4 sm:grid-cols-2">
+          <ElSelect aria-label="时间显示时区" modelValue={value} filterable class="min-w-0 w-full"
+            disabled={busy.value || !canOperatePage()}
+            {...{'onUpdate:modelValue':(next:string)=>{draft.value=next;error.value=''}}}>
+            {options.map(zone=><ElOption key={zone} value={zone} label={zone===reportTimeZone?'北京时间（Asia/Shanghai）':zone} />)}
+          </ElSelect>
+          {error.value && <p class="text-sm text-destructive sm:col-span-2" role="alert">{error.value}</p>}
+        </CardContent>
+        <CardFooter class="justify-end">
+          <Button disabled={busy.value || !canOperatePage() || !draft.value || value===adminTimeZone.value} onClick={save}>保存时区</Button>
+        </CardFooter>
+      </Card>
+    }
   },
 })
 
@@ -310,8 +347,8 @@ export const SettingsModule = defineComponent({
             <TabsTrigger value="region">地区配置</TabsTrigger>
             <TabsTrigger value="payment">支付配置</TabsTrigger>
           </TabsList>
-          <TabsContent value="basic">
-            <Card class="max-w-3xl">
+          <TabsContent value="basic" class="flex max-w-3xl flex-col gap-4">
+            <Card>
               <CardHeader>
                 <CardTitle class="text-sm">平台基础信息</CardTitle>
                 <CardDescription class="text-xs">影响 App 展示、协议与客服联系方式。</CardDescription>
@@ -353,6 +390,7 @@ export const SettingsModule = defineComponent({
               </CardFooter>
             </Card>
             <CreditRulesCard />
+            <AdminTimeZoneCard />
           </TabsContent>
           <TabsContent value="region">
             <DataTable columns={countryCols} data={countries} rowKey="code" searchKeys={['name','code','currency']} filters={statusFilter}

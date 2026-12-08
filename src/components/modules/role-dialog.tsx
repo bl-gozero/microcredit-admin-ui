@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { adminAccount, apiData, type PageGrant } from '@/lib/admin-auth'
 import { navGroups } from '@/lib/nav'
 import { recordData } from '@/lib/page-data'
@@ -15,14 +14,14 @@ export const RoleDialog = defineComponent({
   emits:{saved:()=>true},
   setup(props,{emit}){
     const open=ref(false), loading=ref(false), saving=ref(false), loaded=ref(false)
-    const name=ref(''), reason=ref(''), error=ref('')
+    const name=ref(''), error=ref('')
     const grants=ref<Record<string,PageGrant>>({})
     const editable=()=>adminAccount.value?.username==='admin'
     async function setOpen(value:boolean) {
       if(saving.value || loading.value || (value&&props.disabled))return
       open.value=value
       if(!value)return
-      grants.value={}; reason.value=''; error.value=''; loaded.value=!props.role
+      grants.value={}; error.value=''; loaded.value=!props.role
       name.value=props.role?.name??''
       if(!props.role)return
       loading.value=true
@@ -42,15 +41,15 @@ export const RoleDialog = defineComponent({
     async function save(event:Event){
       event.preventDefault()
       if(saving.value||!loaded.value||!editable())return
-      if(!name.value.trim()||Array.from(name.value.trim()).length>80||!reason.value.trim()){
-        error.value='请填写角色名称和操作原因';return
+      if(!name.value.trim()||Array.from(name.value.trim()).length>80){
+        error.value='请填写角色名称';return
       }
       saving.value=true; error.value=''
       try{
         const row=props.role&&recordData('roles',props.role.id)
         if(props.role&&!row)throw new Error('角色记录不存在，请刷新列表')
         await apiData(row?'role-pages/'+row.id:'role-pages',row?'PATCH':'POST',
-          {name:name.value.trim(),reason:reason.value.trim(),pages:grants.value})
+          {name:name.value.trim(),pages:grants.value})
         open.value=false
         emit('saved')
       }catch(e){error.value=e instanceof Error?e.message:'保存失败'}
@@ -79,7 +78,6 @@ export const RoleDialog = defineComponent({
                 onChange={e=>change(item.href,'write',(e.target as HTMLInputElement).checked)}/>可操作</label>}
             </div>)}
           </fieldset>)}
-          {editable()&&<Label>操作原因<Textarea value={reason.value} maxlength={500} disabled={saving.value} onValueChange={(v:string)=>{reason.value=v}}/></Label>}
           <DialogFooter><Button nativeType="button" variant="outline" disabled={saving.value||loading.value} onClick={()=>setOpen(false)}>关闭</Button>
             {editable()&&<Button nativeType="submit" disabled={saving.value||!loaded.value}>{saving.value?'正在保存':'保存'}</Button>}</DialogFooter>
         </form>

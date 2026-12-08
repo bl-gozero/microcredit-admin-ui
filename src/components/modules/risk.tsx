@@ -59,7 +59,7 @@ export const RiskModule = defineComponent({
             <RiskRuleDialog rule={r}/>
             <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">删除</Button>}
               title={`删除规则「${r.name}」`} description="删除后规则将从列表隐藏，历史预警和审计记录仍可查询。"
-              requireReason destructive confirmLabel="确认删除" onConfirm={(reason:string)=>runRecordAction('risk',r.recordId,'archive',reason)}/>
+               destructive confirmLabel="确认删除" onConfirm={(reason:string)=>runRecordAction('risk',r.recordId,'archive',reason)}/>
           </div>,
         }]:[]),
       ]
@@ -86,8 +86,7 @@ export const RiskModule = defineComponent({
                     </Button>
                   }
                   title="复核放行"
-                  requireReason
-                  reasonLabel="复核意见"
+
                   onConfirm={(reason:string) => runRecordAction('risk',r.id,'resolve',reason,{status:'allowed'})}
                 />
                 <ActionDialog
@@ -97,8 +96,7 @@ export const RiskModule = defineComponent({
                     </Button>
                   }
                   title="复核拒绝"
-                  requireReason
-                  reasonLabel="拒绝原因"
+
                   destructive
                   onConfirm={(reason:string) => runRecordAction('risk',r.id,'resolve',reason,{status:'rejected'})}
                 />

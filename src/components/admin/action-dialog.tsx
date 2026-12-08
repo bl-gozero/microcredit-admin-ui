@@ -59,7 +59,8 @@ export const ActionDialog = defineComponent({
       const open = openState.value
       const reason = reasonState.value
       const touched = touchedState.value
-      const invalid = !hideReason && requireReason && reason.trim().length === 0
+      const showReason = requireReason && !hideReason
+      const invalid = showReason && reason.trim().length === 0
 
       return (
         <Dialog
@@ -80,7 +81,7 @@ export const ActionDialog = defineComponent({
               {description ? <DialogDescription>{description}</DialogDescription> : null}
             </DialogHeader>
             {children}
-            {!hideReason ? <div class="flex flex-col gap-2">
+            {showReason ? <div class="flex flex-col gap-2">
               <Label for="action-reason">
                 {reasonLabel}
                 {requireReason ? <span class="text-destructive">*</span> : <span class="text-muted-foreground">（选填）</span>}

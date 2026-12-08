@@ -1,3 +1,4 @@
+import { formatAdminTime } from '@/lib/admin-time'
 import { useRoute } from 'vue-router'
 import { defineComponent, ref, watch } from 'vue'
 import Link from '@/lib/link'
@@ -8,9 +9,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InfoGrid, PageHeader, StatusBadge } from '@/components/admin/shared'
 import { UserAccountActions } from '@/components/modules/user-account-actions'
 import { VerificationPhotos } from '@/components/modules/verification-photos'
-import { applications, users, verifications } from '@/lib/page-data'
+import { applications, countryLabel, users, verifications } from '@/lib/page-data'
 import { apiData, canViewPage } from '@/lib/admin-auth'
 import { money } from '@/lib/format'
+
+type CreditIncrease = { applicationCode: string; beforeMinor: number; afterMinor: number; increaseMinor: number; createdAt: string }
 
 type Fields = Record<string, string | number | boolean | undefined>
 type VerificationProfile = { personal?: Fields; work?: Fields; bank?: Fields; emergency?: Fields; document?: Fields }
@@ -31,6 +34,7 @@ function profileValue(key: string, value: Fields[string], fields: Fields) {
     const digits = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: currency }).resolvedOptions().maximumFractionDigits ?? 2
     return new Intl.NumberFormat('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 10 ** digits)
   }
+  if ((key === 'nationality' || key === 'residence') && typeof value === 'string') return countryLabel(value)
   if (key === 'type' && value === 'identity-card') return '身份证'
   return value ?? '—'
 }
@@ -45,6 +49,27 @@ const UserDetailPage = defineComponent({
     const profileError = ref('')
     const profileBusy = ref(false)
     let profileRequest = 0
+    const increases = ref<CreditIncrease[]>([])
+    const creditLoading = ref(false)
+    const creditError = ref('')
+    let creditRequest = 0
+    async function loadCreditHistory() {
+      const request = ++creditRequest
+      const id = String(route.params.id ?? '')
+      increases.value = []
+      creditError.value = ''
+      creditLoading.value = !!id
+      if (!id) return
+      try {
+        const result = await apiData<{items:CreditIncrease[]}>('users/' + encodeURIComponent(id) + '/credit-increases')
+        if (request === creditRequest) increases.value = result.items
+      } catch (error) {
+        if (request === creditRequest) creditError.value = error instanceof Error ? error.message : '提额记录加载失败'
+      } finally {
+        if (request === creditRequest) creditLoading.value = false
+      }
+    }
+    watch(() => route.params.id, loadCreditHistory, { immediate: true })
     async function loadProfile() {
       const request = ++profileRequest
       profile.value = undefined
@@ -89,6 +114,7 @@ const UserDetailPage = defineComponent({
               <TabsTrigger value="basic">基本资料</TabsTrigger>
               <TabsTrigger value="cert">身份认证</TabsTrigger>
               <TabsTrigger value="loan">贷款信息</TabsTrigger>
+              <TabsTrigger value="credit">提额记录</TabsTrigger>
               <TabsTrigger value="security">账户安全</TabsTrigger>
             </TabsList>
 
@@ -103,11 +129,38 @@ const UserDetailPage = defineComponent({
                     items={[
                       { label: '真实姓名', value: user.name },
                       { label: '手机号码', value: user.phone },
-                      { label: '所在国家', value: user.country },
+                      { label: '手机型号', value: user.creditDevice },
+                      { label: '初始额度', value: user.initialCreditMinor === null ? '—' : money(user.initialCreditMinor / 100) },
+                      { label: '累计提额', value: money(user.creditIncreaseMinor / 100) },
+                      { label: '所在国家', value: countryLabel(user.country) },
                       { label: '注册渠道', value: user.channel },
                       { label: '注册时间', value: user.registeredAt },
                     ]}
                   />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="credit">
+              <Card>
+                <CardHeader><CardTitle class="text-sm">提额记录</CardTitle></CardHeader>
+                <CardContent class="space-y-3">
+                  {user.unattributedCreditMinor > 0 && <p class="text-sm text-muted-foreground">历史额度增加 {money(user.unattributedCreditMinor / 100)}，缺少对应的订单记录。</p>}
+                  {creditLoading.value ? <p role="status">正在加载提额记录…</p>
+                    : creditError.value ? <div role="alert">{creditError.value} <Button variant="link" onClick={loadCreditHistory}>重试</Button></div>
+                    : increases.value.length === 0 ? <p class="text-muted-foreground">暂无提额记录</p>
+                    : <div class="overflow-x-auto">
+                      <table class="w-full whitespace-nowrap text-left text-sm">
+                        <thead><tr>{['贷款编号', '提额时间', '本次提额', '提额前额度', '提额后额度'].map(label => <th key={label} class="p-2">{label}</th>)}</tr></thead>
+                        <tbody>{increases.value.map(row => <tr class="border-t" key={row.applicationCode}>
+                          <td class="p-2">{row.applicationCode}</td>
+                          <td class="p-2">{formatAdminTime(row.createdAt)}</td>
+                          <td class="p-2">+{money(row.increaseMinor / 100)}</td>
+                          <td class="p-2">{money(row.beforeMinor / 100)}</td>
+                          <td class="p-2">{money(row.afterMinor / 100)}</td>
+                        </tr>)}</tbody>
+                      </table>
+                    </div>}
                 </CardContent>
               </Card>
             </TabsContent>

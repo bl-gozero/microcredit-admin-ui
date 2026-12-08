@@ -17,7 +17,7 @@ export const AnnouncementCreate = defineComponent({
   },
   emits: { saved: () => true },
   setup(props,{emit}) {
-    const blank=()=>({title:'',type:'',content:'',reason:''})
+    const blank=()=>({title:'',type:'',content:''})
     const form=ref(blank())
     const open=ref(false)
     const saving=ref(false)
@@ -27,7 +27,7 @@ export const AnnouncementCreate = defineComponent({
       if(saving.value||(value&&props.disabled))return
       if(value&&props.notice) {
         const {id,title,type}=props.notice
-        form.value={title,type,content:announcementBody(id),reason:''}
+        form.value={title,type,content:announcementBody(id)}
       }
       open.value=value
       if(!value){form.value=blank();error.value=''}
@@ -35,15 +35,15 @@ export const AnnouncementCreate = defineComponent({
     async function save(event:Event) {
       event.preventDefault()
       if(saving.value)return
-      const {title,type,content,reason}=form.value
-      if(!title.trim()||!announcementTypes.some(value=>value===type)||!content.trim()||!reason.trim()){
-        error.value='请填写标题、公告类型、正文和操作原因'
+      const {title,type,content}=form.value
+      if(!title.trim()||!announcementTypes.some(value=>value===type)||!content.trim()){
+        error.value='请填写标题、公告类型、正文'
         return
       }
       saving.value=true
       error.value=''
       try {
-        const payload = {title:title.trim(),reason:reason.trim(),data:{type,content:content.trim()}}
+        const payload = {title:title.trim(),reason:'',data:{type,content:content.trim()}}
         if(props.notice) {
           await editAnnouncement(props.notice.id,payload)
         } else {
@@ -77,9 +77,6 @@ export const AnnouncementCreate = defineComponent({
           <div class="grid gap-1.5"><Label for={fieldId+'-content'}>公告正文</Label>
             <Textarea id={fieldId+'-content'} rows={6} maxlength={2000} disabled={saving.value} value={form.value.content}
               onValueChange={(value:string)=>{form.value.content=value}} /></div>
-          <div class="grid gap-1.5"><Label for={fieldId+'-reason'}>操作原因</Label>
-            <Textarea id={fieldId+'-reason'} maxlength={500} disabled={saving.value} value={form.value.reason}
-              onValueChange={(value:string)=>{form.value.reason=value}} /></div>
           <DialogFooter>
             <Button nativeType="button" variant="outline" disabled={saving.value} onClick={()=>setOpen(false)}>取消</Button>
             <Button nativeType="submit" disabled={saving.value}>{saving.value?'正在保存':props.notice?'保存修改':'保存草稿'}</Button>

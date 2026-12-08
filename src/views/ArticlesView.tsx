@@ -1,3 +1,4 @@
+import { formatAdminTime } from '@/lib/admin-time'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { ElDialog, ElMessage, ElPagination } from 'element-plus'
 import { ActionDialog } from '@/components/admin/action-dialog'
@@ -26,7 +27,7 @@ export default defineComponent({
     const dialogOpen = computed({ get: () => !!mode.value, set: value => { if (!value) mode.value = '' } })
     let requestVersion = 0
     let detailVersion = 0
-    const formatTime = (time?: string) => time ? new Date(time).toLocaleString('zh-CN', { hour12: false }).replaceAll('/', '-') : '—'
+    const formatTime = formatAdminTime
     const message = (error: unknown) => error instanceof Error ? error.message : '请求失败'
 
     async function load() {
@@ -138,7 +139,7 @@ export default defineComponent({
                     <Button variant="ghost" size="sm" onClick={() => open('view', row)}>查看</Button>
                     {canOperatePage() && <>
                       {row.status !== 'published' && <Button variant="ghost" size="sm" onClick={() => open('edit', row)}>编辑</Button>}
-                      <ActionDialog title={row.status === 'published' ? '撤回文章' : '发布文章'} description={row.title} requireReason
+                      <ActionDialog title={row.status === 'published' ? '撤回文章' : '发布文章'} description={row.title}
                         trigger={<Button variant="ghost" size="sm">{row.status === 'published' ? '撤回' : '发布'}</Button>}
                         onConfirm={(reason: string) => changeStatus(row, reason)} />
                     </>}

@@ -35,7 +35,7 @@ export const TemplateBodyEditor = defineComponent({
     }
     return ()=>canOperatePage()?<ActionDialog
       trigger={<Button variant="link" size="sm" class="h-auto p-0" onClick={load}>编辑</Button>}
-      title={props.title} requireReason onConfirm={save}>
+      title={props.title}  onConfirm={save}>
       <Textarea aria-label="模板正文" rows={7} maxlength={props.resource==='contract-templates'?20000:2000}
         value={content.value} onValueChange={(value:string)=>{content.value=value}}/>
     </ActionDialog>:null

@@ -90,8 +90,8 @@ const Reports = defineComponent({
         <div class="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader class="flex-row items-center justify-between">
-              <CardTitle class="text-sm">周报 · 收支汇总</CardTitle>
-              <Button variant="outline" size="sm" disabled={!financeSummary.value} onClick={()=>exportReport([...reportRows(true),[],['日期','币种','放款','还款'],...last.map(d=>[d.date,d.currency,amount(d.disbursedMinor,d.currency,d.currency),amount(d.repaidMinor,d.currency,d.currency)])])}>
+              <CardTitle class="text-sm">周报 · 收支汇总（北京时间）</CardTitle>
+              <Button variant="outline" size="sm" disabled={!financeSummary.value} onClick={()=>exportReport([...reportRows(true),[],['日期（北京时间）','币种','放款','还款'],...last.map(d=>[d.date,d.currency,amount(d.disbursedMinor,d.currency,d.currency),amount(d.repaidMinor,d.currency,d.currency)])])}>
                 导出报表
               </Button>
             </CardHeader>
@@ -172,8 +172,7 @@ export const FinanceModule = defineComponent({
                   </Button>
                 }
                 title={`处理对账异常 ${r.id}`}
-                requireReason
-                reasonLabel="处理结果说明"
+
                 onConfirm={(reason:string) => runRecordAction('reconciliation',r.id,'resolve',reason)}
               />
             ) : (

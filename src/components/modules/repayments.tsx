@@ -59,8 +59,7 @@ export const RepaymentsModule = defineComponent({
                 }
                 title="人工确认入账"
                 description="将通过演练流程确认还款，并更新账单和流水。"
-                requireReason
-                reasonLabel="核对说明"
+
                 onConfirm={(reason:string) => runLinkedLoanAction('repayments',r.applicationId,'simulate-repay',reason)}
               />
               <RecordPreview label="发起退款" title="退款不可用" value="当前演练流程没有可用的原路退款接口。" />

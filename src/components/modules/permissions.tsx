@@ -7,7 +7,6 @@ import { RoleDialog } from './role-dialog'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
@@ -22,7 +21,7 @@ const AdminDialog = defineComponent({
   emits: { created: () => true },
   setup(props, { emit }) {
     const blank = () => ({ username: props.editing?.account ?? '', password: '', confirmation: '',
-      role: adminRoles().find(([,label])=>label===props.editing?.role)?.[0] ?? '', reason: '' })
+      role: adminRoles().find(([,label])=>label===props.editing?.role)?.[0] ?? '' })
     const form = ref(blank())
     const open = ref(false)
     const saving = ref(false)
@@ -42,13 +41,13 @@ const AdminDialog = defineComponent({
       if (saving.value) return
       const { password, confirmation, role } = form.value
       const username = form.value.username.trim().toLowerCase()
-      const reason = form.value.reason.trim()
+
       const bytes = new TextEncoder().encode(password).length
       if (!/^[a-z0-9_]{3,32}$/.test(username)) { error.value = '账号须为 3–32 位字母、数字或下划线'; return }
       if ((!props.editing || password) && (bytes < 7 || bytes > 20)) { error.value = '密码须为 7–20 字节'; return }
       if (password !== confirmation) { error.value = '两次输入的密码不一致'; return }
-      if (!adminRoles().some(([id]) => id === role) || !reason || Array.from(reason).length > 500) {
-        error.value = '请选择岗位并填写操作原因（最多 500 字）'
+      if (!adminRoles().some(([id]) => id === role)) {
+        error.value = '请选择岗位'
         return
       }
       if (props.editing && !password && adminRoles().find(([id])=>id===role)?.[1]===props.editing.role) {
@@ -61,9 +60,9 @@ const AdminDialog = defineComponent({
         if (props.editing) {
           const row = recordData('admins',props.editing.id)
           if (!row) throw new Error('管理员记录不存在，请刷新列表')
-          await apiData('admins/'+row.id,'PATCH',{role,reason,...(password ? {password} : {})})
+          await apiData('admins/'+row.id,'PATCH',{role,...(password ? {password} : {})})
         } else {
-          await apiData('demo-admins', 'POST', { username, password, role, reason })
+          await apiData('demo-admins', 'POST', { username, password, role })
         }
       } catch (e) {
         error.value = e instanceof Error ? e.message : '保存失败，请重试'
@@ -99,11 +98,6 @@ const AdminDialog = defineComponent({
               <option value="">请选择岗位</option>
               {adminRoles().map(([value,label])=><option key={value} value={value}>{label}</option>)}
             </select>
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="create-admin-reason">操作原因</Label>
-            <Textarea id="create-admin-reason" maxlength={500} disabled={saving.value}
-              value={form.value.reason} onValueChange={(value:string)=>{form.value.reason=value}} />
           </div>
           <DialogFooter>
             <Button nativeType="button" variant="outline" disabled={saving.value} onClick={()=>setOpen(false)}>取消</Button>
@@ -229,7 +223,7 @@ export const PermissionsModule = defineComponent({
                   </Button>
                 }
                 title={`${r.status === '正常' ? '停用' : '启用'}管理员 ${r.name}`}
-                requireReason
+
                 destructive={r.status === '正常'}
                 onConfirm={async (reason:string) => {await runRecordAction('admins',r.id,'status',reason,{status:r.status==='正常'?'disabled':'active'}); await refresh()}}
               />

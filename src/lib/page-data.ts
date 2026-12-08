@@ -1,4 +1,5 @@
-import { h, reactive, shallowReactive, shallowRef } from 'vue'
+import { adminTimeZone, formatAdminTime, formatAdminUnixSeconds, parseAPITime } from './admin-time'
+import { h, reactive, shallowReactive, shallowRef, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { adminAccount, apiData, canViewPage } from './admin-auth'
 import type * as Shapes from './mock-data'
@@ -23,6 +24,7 @@ interface Page<T> { items: T[]; total: number; pageSize: number }
 interface UserRow {
   id: number; realName: string; phone: string; country: string
   status: string; verificationStatus: string; loanStatus: string; createdAt: string
+  creditDevice?: string; initialCreditMinor?: number | null; creditIncreaseMinor?: number; unattributedCreditMinor?: number
   lastLoginAt: string | null; lastLoginIp: string; lastLoginDevice: string
 }
 type Fixture = typeof Shapes
@@ -30,7 +32,7 @@ type Keys = {
   [K in keyof Fixture]: Fixture[K] extends unknown[] ? K : never
 }[keyof Fixture]
 const empty = <K extends Keys>() => shallowReactive([]) as Fixture[K]
-export const products = shallowReactive<(Fixture['products'][number]&{contractTemplate:string})[]>([]), users = empty<'users'>()
+export const products = shallowReactive<(Fixture['products'][number]&{contractTemplate:string})[]>([]), users = shallowReactive<User[]>([])
 export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'|'status'>&{productId:string;recordId:number;flowVersion:number;status:string})[]>([])
 export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'status'> & {
   status: string; state: string; reason: string; reviewedAt: string
@@ -49,6 +51,7 @@ type MessageRecord = Omit<Fixture['messageRecords'][number], 'status'> & {
   recipientCount: number | string
 }
 export const messageTemplates = empty<'messageTemplates'>(), messageRecords = shallowReactive<MessageRecord[]>([]), tickets = empty<'tickets'>()
+export const showAnnouncements = false
 export const announcements = empty<'announcements'>(), channelStats = empty<'channelStats'>(), admins = empty<'admins'>()
 export const roles = shallowReactive<(Fixture['roles'][number]&{id:string})[]>([]), countryConfigs = empty<'countryConfigs'>()
 export const operationLogs = shallowReactive<(Fixture['operationLogs'][number] & {
@@ -59,11 +62,22 @@ export const riskWarnings = empty<'riskWarnings'>(), phoneModels = empty<'phoneM
 export const dashboardTrend = empty<'dashboardTrend'>()
 export const systemSettings = reactive<Record<string,unknown>>({})
 export const paymentChannels = shallowReactive<{id:number; code:string; name:string; type:string; scope:string; fee:string; enabled:boolean}[]>([])
-export const COUNTRIES = ['菲律宾', '印度尼西亚', '墨西哥', '巴基斯坦', '尼日利亚'] as const
+export const countryOptions = shallowRef<{value:string;label:string}[]>([])
+let countryRequest: Promise<void> | undefined
+function loadCountryOptions() {
+  if (countryOptions.value.length) return Promise.resolve()
+  countryRequest ??= fetch('/api/public/countries').then(async result => {
+    if (!result.ok) throw new Error('国家及地区目录加载失败')
+    const {items} = await result.json() as {items:{code:string;nameZh:string}[]}
+    countryOptions.value = items.map(row=>({value:row.code,label:row.nameZh})).sort((a,b)=>a.label.localeCompare(b.label,'zh-CN'))
+  }).finally(()=>{countryRequest=undefined})
+  return countryRequest
+}
+export const countryLabel = (value:string) => countryOptions.value.find(option=>option.value===value)?.label ?? value
 export const APPLICATION_FLOW = ['已提交', '审核中', '审核通过', '待签署合同', '谷歌授权', '放款处理中', '放款成功'] as const
 export const TICKET_CATEGORIES = ['注册登录问题', '身份认证问题', '贷款申请问题', '审核进度问题', '放款问题', '还款问题', '账单问题', '账户安全问题', '投诉及建议'] as const
 export const PERMISSION_TYPES = ['菜单权限', '页面访问权限', '数据查看权限', '数据编辑权限', '审核操作权限', '资金操作权限', '数据导出权限']
-export type User = Fixture['users'][number]
+export type User = Fixture['users'][number] & { creditDevice: string; initialCreditMinor: number | null; creditIncreaseMinor: number; unattributedCreditMinor: number }
 
 export const feeConfig = reactive<Fixture['feeConfig']>({
   interestRate:0, serviceFeeRate:0, auditFeeRate:0, penaltyDailyRate:0, liquidatedDailyRate:0, liquidatedCapRate:0, termDays:7,
@@ -78,14 +92,14 @@ export const dashboardStats = reactive({
 const statuses: Record<string,string> = {
   active:'正常', disabled:'已停用', restricted:'受限', closing:'注销中', closed:'已关闭',
   unverified:'未认证', pending:'待审核', reviewing:'审核中', verified:'已认证', rejected:'审核未通过',
-  none:'无贷款', repaying:'还款中', overdue:'已逾期', settled:'已结清', submitted:'已提交',authorization_pending:'待授权',
+  none:'无贷款', repaying:'还款中', overdue:'已逾期', settled:'已结清', submitted:'已提交',authorization_pending:'待审核',
   approved:'审核通过', contract_pending:'待签署合同', signed:'已签署', authorized:'谷歌授权',
   disbursement_failed:'放款失败', funded:'放款成功', open:'待还款', succeeded:'成功', failed:'失败',
   recorded:'成功', posted:'成功', draft:'草稿', shipped:'已发货', withdrawn:'已撤回', resolved:'已解决', allowed:'已放行',
 }
 const status = (value: string) => statuses[value] ?? value
-const date = (v: string | null) => v ? new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '—'
-const dueDate = (v: number) => v > 0 ? date(new Date(v*1000).toISOString()) : '—'
+const date = formatAdminTime
+const dueDate = formatAdminUnixSeconds
 const text = (value: unknown, fallback='—') => typeof value === 'string' && value ? value : fallback
 function loanDevice(data:Row['data']) {
   const model = [data.phoneModelBrand,data.phoneModelName].map(value=>text(value,'')).filter(Boolean).join(' ')
@@ -97,13 +111,23 @@ export function currencyDigits(currency:string) {
   return new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits ?? 2
 }
 function user(row: UserRow) {
-  return { id:String(row.id), name:row.realName || '—', phone:row.phone || '—',
+  return { creditDevice:row.creditDevice || '—',initialCreditMinor:row.initialCreditMinor ?? null,creditIncreaseMinor:row.creditIncreaseMinor ?? 0,unattributedCreditMinor:row.unattributedCreditMinor ?? 0,
+    id:String(row.id), name:row.realName || '—', phone:row.phone || '—',
     registeredAt:date(row.createdAt),lastLoginAt:date(row.lastLoginAt),country:row.country||'—',
     certStatus:({rejected:'认证失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[row.verificationStatus]??status(row.verificationStatus),
     loanStatus:status(row.loanStatus),accountStatus:row.status==='closed'?'已注销':status(row.status),device:row.lastLoginDevice||'—',ip:row.lastLoginIp||'—',channel:'—' }
 }
 const asText = (value:unknown) => value == null ? '—' : typeof value === 'string' ? value : JSON.stringify(value)
 const raw = new Map<string,Row[]>()
+let loadedUsers:UserRow[]=[]
+function setUsers(rows:UserRow[]) {
+  loadedUsers=rows
+  replace(users,rows.map(user))
+}
+watch(adminTimeZone,()=>{
+  setUsers(loadedUsers)
+  for (const [key,rows] of raw) adapt(key,rows)
+})
 export interface FinanceAmounts {
   currency:string
   outstandingPrincipalMinor:number
@@ -172,7 +196,7 @@ function adapt(key:string, rows:Row[]) {
       status:r.status==='succeeded'?'放款成功':r.status==='failed'?'放款失败':r.status==='queued'?'待放款':status(r.status),channel:text(r.data.channel,'模拟渠道')}));break
     case 'repayments':mapRows(repayments,rows,r=>{
       const completed=r.status==='succeeded'
-      const early=completed&&Date.parse(r.updatedAt)/1000<number(r.data.dueUnix)
+      const early=completed&&parseAPITime(r.updatedAt)/1000<number(r.data.dueUnix)
       return {applicationId:r.parentId,loanId:applicationCode(r),repaymentCode:r.pendingApplication?'—':r.code||'—',due:major(r.amountMinor),paid:completed?major(r.amountMinor):0,
         paidAt:completed?date(r.updatedAt):'—',method:text(r.data.channel,'模拟渠道'),txId:text(r.data.transactionId),
         status:completed?'已还款':r.status==='failed'?'还款失败':r.status==='queued'?'待还款':status(r.status),
@@ -247,7 +271,7 @@ function adapt(key:string, rows:Row[]) {
       perms:r.code==='superadmin'?PERMISSION_TYPES:[...(raw.get('permissions')??[]).some(p=>p.data.role===r.code&&p.data.action==='read')?['数据查看权限']:[],
         ...(raw.get('permissions')??[]).some(p=>p.data.role===r.code&&p.data.action==='write')?['数据编辑权限']:[]]}));break
     case 'audit':mapRows(operationLogs,rows,r=>({id:String(r.id),operator:text(r.data.actor),time:date(r.createdAt),module:text(r.data.resource),
-      businessId:asText(r.data.id),content:text(r.data.reason),before:asText(r.data.before),after:asText(r.data.after),
+      businessId:asText(r.data.id),content:text(r.data.reason)||text(r.data.action),before:asText(r.data.before),after:asText(r.data.after),
       beforeSnapshot:r.data.before,afterSnapshot:r.data.after,ip:text(r.data.ip),device:text(r.data.device),result:status(r.status)||'—'}));break
     case 'regions':mapRows(countryConfigs,rows,r=>({code:r.code,lang:text(r.data.lang),currency:text(r.data.currency),
       dateFormat:text(r.data.dateFormat),tz:text(r.data.tz),products:number(r.data.products),enabled:active(r)}));break
@@ -321,9 +345,9 @@ async function overview(query:Record<string,string>={}) {
   }
 }
 const routes:Record<string,string[]> = {
-  users:['users'],applications:['applications','products','users'],bills:['bills','products'],
+  users:['users','country-directory'],applications:['applications','products','users'],bills:['bills','products'],
   contracts:['contracts','contract-templates'],disbursements:['applications','disbursements'],finance:['finance','reconciliation','finance-summary'],
-  messages:['messages','message-templates'],operations:['operations'],overdue:['overdue','products','users'],
+  messages:['messages','message-templates'],operations:showAnnouncements?['operations']:[],overdue:['overdue','products','users'],
   permissions:['admins','permissions','roles','audit'],products:['products'],repayments:['applications','repayments'],
   review:['phone-models'],risk:['risk'],settings:['regions','settings','payment-channels'],support:['support'],verification:['verification','users'],
 }
@@ -334,17 +358,18 @@ export async function loadPageData(path:string) {
   const current=()=>sequence===pageSequence
   const [,page='',id]=path.split('/')
   const userScopedResources = ['applications', 'verification']
-  const requested = page==='users' && id ? ['user-detail','applications','verification','products'] : routes[page] ?? (page===''?['overview']:[])
+  const requested = page==='users' && id ? ['user-detail','applications','verification','products','country-directory'] : routes[page] ?? (page===''?['overview']:[])
   const keys = requested.filter(key=>{
     const optional = (key==='users' && page!=='users') || (key==='products' && page!=='products') ||
       (page==='users' && id && userScopedResources.includes(key))
     if(!optional || canViewPage('/'+key))return true
-    if(key==='users')replace(users,[])
+    if(key==='users')setUsers([])
     else{raw.delete(key);adapt(key,[])}
     return false
   })
   const result=await Promise.allSettled(keys.map(async key=>{
     if (key==='overview') return overview()
+    if (key==='country-directory') return loadCountryOptions()
     if (key==='finance-summary') {
       financeSummary.value=null
       const result=await apiData<{items:FinanceAmounts[]}>('finance/summary')
@@ -352,13 +377,13 @@ export async function loadPageData(path:string) {
       return
     }
     if (key==='users') {
-      const rows=await loadAll<UserRow>('users').catch(error=>{if(current())replace(users,[]);throw error})
-      if(current())replace(users, rows.map(user))
+      const rows=await loadAll<UserRow>('users').catch(error=>{if(current())setUsers([]);throw error})
+      if(current())setUsers(rows)
       return
     }
     if (key==='user-detail') {
-      const row=await apiData<UserRow>('users/'+encodeURIComponent(id)).catch(error=>{if(current())replace(users,[]);throw error})
-      if(current())replace(users,[user(row)])
+      const row=await apiData<UserRow>('users/'+encodeURIComponent(id)).catch(error=>{if(current())setUsers([]);throw error})
+      if(current())setUsers([row])
       return
     }
     try {
@@ -371,7 +396,10 @@ export async function loadPageData(path:string) {
   keys.forEach(key=>{const rows=raw.get(key);if(rows)adapt(key,rows)})
   for(let i=0;i<result.length;i++){
     const entry=result[i]
-    if(entry.status==='rejected')ElMessage.error(entry.reason instanceof Error?entry.reason.message:'无法加载后台数据')
+    if(entry.status==='rejected') {
+      if(page==='permissions') throw entry.reason
+      ElMessage.error(entry.reason instanceof Error?entry.reason.message:'无法加载后台数据')
+    }
   }
 }
 
@@ -405,6 +433,9 @@ export async function updateRecordStatus(key:string,id:string,status:string,reas
   const rows=raw.get(key)!.map(r=>r.id===saved.id?saved:r)
   raw.set(key,rows)
   adapt(key,rows)
+}
+export async function loadPhoneModel(id:string) {
+  return apiData<Row>('phone-models/'+encodeURIComponent(id))
 }
 export async function loadProduct(id:string) {
   return apiData<Row>('products/'+encodeURIComponent(id))
@@ -496,14 +527,10 @@ export async function runLinkedLoanAction(key:'disbursements'|'repayments', appl
 }
 
 export async function confirmChange(action:(reason:string)=>Promise<void>) {
-  let reason:string
   try {
-    const result=await ElMessageBox.prompt('请输入操作原因','确认变更',{
-      inputType:'textarea',inputValidator:value=>!!value?.trim() && value.trim().length<=500 || '请填写操作原因，最多 500 字',
-    })
-    reason=result.value.trim()
+    await ElMessageBox.confirm('确认执行此变更？','确认变更',{type:'warning'})
   } catch {return}
-  try {await action(reason)} catch(error) {ElMessage.error(error instanceof Error?error.message:'操作失败')}
+  try {await action('')} catch(error) {ElMessage.error(error instanceof Error?error.message:'操作失败')}
 }
 
 export function rolePermissionRows(role:string) {

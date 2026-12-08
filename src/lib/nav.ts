@@ -60,7 +60,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { title: '消息管理', href: '/messages', icon: MessageSquare, desc: '消息模板、消息发送、发送记录' },
       { title: '客服管理', href: '/support', icon: Headset, desc: '工单列表、工单分类' },
-      { title: '运营管理', href: '/operations', icon: Megaphone, desc: '公告管理、推广统计' },
+      { title: '运营管理', href: '/operations', icon: Megaphone, desc: '推广统计' },
       { title: '内容管理', href: '/articles', icon: Megaphone, desc: '常见问题、企业动态、企业资质' },
     ],
   },

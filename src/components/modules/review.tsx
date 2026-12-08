@@ -1,4 +1,4 @@
-import { canOperatePage } from '@/lib/admin-auth'
+import { apiData, canOperatePage } from '@/lib/admin-auth'
 import { defineComponent, shallowRef } from 'vue'
 import { Smartphone } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
@@ -9,8 +9,8 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { Notice, StatusBadge } from '@/components/admin/shared'
-import { phoneModels, reloadResource } from '@/lib/page-data'
-import { PhoneModelCreate } from '@/components/modules/phone-model-create'
+import { loadPhoneModel, phoneModels, reloadResource } from '@/lib/page-data'
+import { PhoneModelDialog } from '@/components/modules/phone-model-create'
 import { money } from '@/lib/format'
 
 type PM = (typeof phoneModels)[number]
@@ -81,18 +81,29 @@ export const ReviewModule = defineComponent({
   name: "ReviewModule",
   inheritAttrs: false,
   setup() {
-    const rowsState = shallowRef(phoneModels)
     const refreshing=shallowRef(false)
     const refreshFailed=shallowRef(false)
-    const setRows = (next: typeof rowsState.value | ((previous: typeof rowsState.value) => typeof rowsState.value)) => {
-      rowsState.value = typeof next === "function" ? next(rowsState.value) : next
+    const updatingStatus=shallowRef(false)
+    function modelSaved() {
+      ElMessage.success('型号已保存')
+      void refreshModels()
+    }
+    async function updateStatus(id: string, enabled: boolean) {
+      if (updatingStatus.value || refreshing.value || !canOperatePage()) return
+      updatingStatus.value=true
+      try {
+        const row=await loadPhoneModel(id)
+        await apiData('phone-models/'+encodeURIComponent(id),'PATCH',{title:row.title,status:enabled?'active':'disabled',data:row.data})
+        await refreshModels()
+      } catch (cause) {
+        ElMessage.error(cause instanceof Error ? cause.message : '型号状态保存失败')
+      } finally { updatingStatus.value=false }
     }
     async function refreshModels() {
       if (refreshing.value) return
       refreshing.value=true
       try {
         await reloadResource('phone-models')
-        setRows(phoneModels)
         refreshFailed.value=false
       } catch {
         refreshFailed.value=true
@@ -100,7 +111,7 @@ export const ReviewModule = defineComponent({
     }
 
     return () => {
-      const rows = rowsState.value
+      const rows = phoneModels
       const brands = (() => [...new Set(phoneModels.map((p) => p.brand))])()
 
       const columns: Column<PM>[] = [
@@ -118,11 +129,12 @@ export const ReviewModule = defineComponent({
             <Switch
               checked={r.status === '已启用'}
               aria-label={`启用型号 ${r.model}`}
-              disabled={!canOperatePage()} onCheckedChange={(v: boolean) => setRows((p) => p.map((x) => (x.id === r.id ? { ...x, status: v ? '已启用' : '已停用' } : x)))}
+              disabled={!canOperatePage() || refreshing.value || updatingStatus.value} onCheckedChange={(v: boolean) => void updateStatus(r.id,v)}
             />
           ),
         },
       ]
+      if (canOperatePage()) columns.push({ key:'actions', header:'操作', render:r=><PhoneModelDialog modelId={r.id} disabled={refreshing.value || updatingStatus.value} onSaved={modelSaved} /> })
 
       return (
         <Tabs defaultValue="models">
@@ -131,10 +143,7 @@ export const ReviewModule = defineComponent({
               <TabsTrigger value="models">手机型号库</TabsTrigger>
               <TabsTrigger value="simulate">额度评估模拟</TabsTrigger>
             </TabsList>
-            {canOperatePage()&&<PhoneModelCreate disabled={refreshing.value} onCreated={()=>{
-              ElMessage.success('型号已保存')
-              void refreshModels()
-            }} />}
+            {canOperatePage()&&<PhoneModelDialog disabled={refreshing.value || updatingStatus.value} onSaved={modelSaved} />}
           </div>
           {refreshFailed.value&&<div role="alert" class="flex items-center gap-2 text-sm">
             <span>型号已保存，列表刷新失败。</span>

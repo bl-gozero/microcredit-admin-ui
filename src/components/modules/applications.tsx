@@ -1,3 +1,4 @@
+import { formatAdminTime } from '@/lib/admin-time'
 import { defineComponent, onMounted, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -10,11 +11,11 @@ import { apiData,canOperatePage } from '@/lib/admin-auth'
 import { ActionDialog } from '@/components/admin/action-dialog'
 
 type A = (typeof applications)[number]
-const updatedFlow = ['待授权','待审核','审核通过','待签署合同','待放款','放款成功']
+const updatedFlow = ['待审核','审核通过','待签署合同','待放款','放款成功']
 function newStep(status:string) {
-  if(status==='审核未通过')return 2
-  if(status==='放款失败')return 4
-  if(status==='已结清')return 5
+  if(status==='审核未通过')return 0
+  if(status==='放款失败')return 3
+  if(status==='已结清')return updatedFlow.length - 1
   return Math.max(0,updatedFlow.indexOf(status))
 }
 
@@ -26,7 +27,7 @@ type LoanContext = {
   profile?:{employment:string;monthlyIncomeMinor:number;monthlyDebtMinor:number}
   authorization?:{method:string;result:string;at:string}
 }
-const dateText=(value?:string)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'未记录'
+const dateText=(value?:string)=>value?formatAdminTime(value):'未记录'
 const jobs:Record<string,string>={employed:'受雇','self-employed':'自雇',student:'学生',other:'其他'}
 const documentNames:Record<string,string>={passport:'护照','identity-card':'身份证','residence-permit':'居留证'}
 const kycLabels:Record<string,string>={verified:'已认证',unverified:'未认证',pending:'待审核',reviewing:'人工复核',rejected:'审核失败',resubmit_required:'待重新提交'}
@@ -110,7 +111,7 @@ const ApplicationReview = defineComponent({
         :review.value?<InfoGrid items={[
           {label:'审核结论',value:<StatusBadge status={review.value.status==='approved'?'审核通过':'审核未通过'}/>},
           {label:'审核人',value:review.value.reviewer||'—'},
-          {label:'审核时间',value:new Date(review.value.reviewedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})},
+          {label:'审核时间',value:formatAdminTime(review.value.reviewedAt)},
           {label:'审核原因',value:<span class="whitespace-pre-wrap">{review.value.reason||'—'}</span>},
         ]}/>:<p class="text-sm text-muted-foreground">暂无审核记录</p>}
     </section>
@@ -151,7 +152,7 @@ const DetailSheet = defineComponent({
                 {(row.status==='待审核'||row.status==='已提交'?[
                   {id:'approve',label:'审核通过'},{id:'reject',label:'审核拒绝'},
                 ]:row.status==='审核通过'?[{id:'issue-contract',label:'生成演练合同'}]:[]).map(action=>
-                  <ActionDialog key={action.id} title={action.label} requireReason trigger={<Button>{action.label}</Button>}
+                  <ActionDialog key={action.id} title={action.label} requireReason={action.id==='reject'} reasonLabel="拒绝原因" trigger={<Button>{action.label}</Button>}
                     onConfirm={async(reason:string)=>{await apiData(`applications/${row.recordId}/actions`,'POST',{action:action.id,reason});await refreshAfterWrite('applications')}}/>)}
               </div>}
               <section class="flex flex-col gap-2">
@@ -206,7 +207,7 @@ export const ApplicationsModule = defineComponent({
             {
               key: 'status',
               label: '状态',
-              options: ['待授权','待审核','已提交', '审核中', '待补充资料', '审核通过', '审核未通过', '待签署合同', '谷歌授权','待放款', '放款处理中', '放款成功', '已取消'],
+              options: ['待审核','已提交', '审核中', '待补充资料', '审核通过', '审核未通过', '待签署合同', '谷歌授权','待放款', '放款处理中', '放款成功', '已取消'],
             },
             { key: 'productId', label: '产品', options: [...options].map(([value,label])=>({value,label})) },
           ]}

@@ -27,7 +27,7 @@ const ContractTemplateCreate = defineComponent({
       await refreshAfterWrite('contract-templates')
     }
     return ()=><ActionDialog trigger={<Button onClick={()=>{draft.value=empty()}}>新增模板</Button>}
-      title="新增合同模板" description="保存为 v1 草稿。" requireReason confirmLabel="保存草稿" onConfirm={save}>
+      title="新增合同模板" description="保存为 v1 草稿。"  confirmLabel="保存草稿" onConfirm={save}>
       <div class="grid gap-3">
         <div class="grid gap-1.5"><Label for="contract-template-title">模板名称</Label>
           <Input id="contract-template-title" maxlength={160} value={draft.value.title} onValueChange={(v:string)=>{draft.value.title=v}} /></div>
@@ -141,11 +141,11 @@ const templateCols: Column<T>[] = [
       <div class="flex justify-end gap-3">
         <TemplateBodyEditor resource="contract-templates" code={r.id} title="编辑合同模板" />
         {r.status!=='已启用'&&<ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0">启用</Button>}
-          title={'启用合同模板「'+r.name+'」'} requireReason onConfirm={(reason:string)=>runRecordAction('contract-templates',r.id,'activate',reason)} />}
+          title={'启用合同模板「'+r.name+'」'}  onConfirm={(reason:string)=>runRecordAction('contract-templates',r.id,'activate',reason)} />}
         <RecordPreview label="版本记录" title={r.name} value={JSON.stringify(recordData('contract-templates',r.id)?.data.history??[],null,2)} />
         <ActionDialog trigger={<Button variant="link" size="sm" class="h-auto p-0 text-destructive">删除</Button>}
           title={`删除合同模板「${r.name}」`} description="产品引用期间须先换绑。归档后已有合同和历史版本仍会保留。"
-          requireReason destructive confirmLabel="确认删除" onConfirm={(reason:string)=>runRecordAction('contract-templates',r.id,'archive',reason)} />
+           destructive confirmLabel="确认删除" onConfirm={(reason:string)=>runRecordAction('contract-templates',r.id,'archive',reason)} />
       </div>
     ),
   },

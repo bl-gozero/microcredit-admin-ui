@@ -47,7 +47,7 @@ export const DisbursementsModule = defineComponent({
                     确认放款
                   </Button>
                 }
-                title="确认模拟放款" requireReason
+                title="确认模拟放款"
                 description={`将模拟发放 ${money(r.actual)}（已扣除费用 ${money(r.fees)}）。资金操作需二次确认。`}
                 onConfirm={(reason:string) => runLinkedLoanAction('disbursements',r.applicationId,r.status==='放款失败'?'simulate-retry':'simulate-fund',reason || '确认模拟放款')}
               />
@@ -60,8 +60,7 @@ export const DisbursementsModule = defineComponent({
                     </Button>
                   }
                   title="重新提交放款"
-                  requireReason
-                  reasonLabel="处理说明"
+
                   onConfirm={(reason:string) => runLinkedLoanAction('disbursements',r.applicationId,r.status==='放款失败'?'simulate-retry':'simulate-fund',reason || '确认模拟放款')}
                 />
                 <RecordPreview label="取消放款" title="取消放款不可用" value="当前演练流程支持失败后重试，暂未提供取消放款流程。" />

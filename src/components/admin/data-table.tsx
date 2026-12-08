@@ -1,3 +1,4 @@
+import { adminTimeZoneLabel, isFormattedAdminTime } from '@/lib/admin-time'
 import { defineComponent, shallowRef, type VNodeChild } from 'vue'
 import { Download, Search } from 'lucide-vue-next'
 import { ElInput, ElMessage, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn } from 'element-plus'
@@ -121,7 +122,8 @@ export const DataTable = defineComponent({
         const exportable = (exportColumns ?? columns).filter((c) => c.key !== 'actions')
         const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
         const csv = [
-          exportable.map((c) => escape(c.header)).join(','),
+          exportable.map((c) => escape(filtered.some(row=>isFormattedAdminTime(row[c.key]))
+            ? c.header + "（" + adminTimeZoneLabel.value + "）" : c.header)).join(','),
           ...filtered.map((r) => exportable.map((c) => escape(r[c.key])).join(',')),
         ].join('\n')
         const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })

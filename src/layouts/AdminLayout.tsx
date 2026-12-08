@@ -1,3 +1,4 @@
+import { adminTimeZoneLabel } from '@/lib/admin-time'
 import { defineComponent, onUnmounted, ref } from 'vue'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -24,6 +25,7 @@ const AdminLayout = defineComponent({
           <AppSidebar />
           <SidebarInset class="bg-background">
             <SiteHeader />
+            <div class="border-b px-4 py-2 text-right text-xs text-muted-foreground">时间显示：{adminTimeZoneLabel.value}</div>
             <div
               class={['page-scroll min-h-0 flex-1 overflow-y-auto', { 'page-scrolling': scrolling.value }]}
               onScroll={showScrollbar}
