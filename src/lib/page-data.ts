@@ -47,6 +47,7 @@ type MessageRecipient = { id: string; phone: string }
 type MessageRecord = Omit<Fixture['messageRecords'][number], 'status'> & {
   status: string
   userPhone: string
+  audience: string
   recipients: MessageRecipient[]
   recipientIds: string
   recipientCount: number | string
@@ -216,7 +217,7 @@ function adapt(key:string, rows:Row[]) {
       amount:Math.abs(major(r.amountMinor)),direction:(r.amountMinor??0)<0?'支出':'收入',time:date(r.createdAt),channel:'模拟渠道'}));break
     case 'reconciliation':mapRows(reconAnomalies,rows,r=>({id:String(r.id),date:date(r.createdAt),type:text(r.data.type),bizId:r.parentId == null ? '—' : String(r.parentId),
       internal:major(r.data.internalMinor),channel:major(r.data.channelMinor),diff:major(r.data.diffMinor),status:r.status==='resolved'?'已解决':'待处理'}));break
-    case 'message-templates':mapRows(messageTemplates,rows,r=>({id:String(r.id),trigger:text(r.data.trigger),channel:text(r.data.channel),status:active(r)?'已启用':status(r.status)}));break
+    case 'message-templates':mapRows(messageTemplates,rows,r=>({id:String(r.id),trigger:text(r.data.trigger),channel:Array.isArray(r.data.channels) ? r.data.channels.map(value=>(({inbox:"站内信",sms:"短信",push:"系统通知"} as Record<string,string>)[String(value)] ?? String(value))).join("、") : text(r.data.channel,"站内信"),status:active(r)?'已启用':status(r.status)}));break
     case 'messages': {
       const batches = new Map<string, MessageRecipient[]>()
       const records: MessageRecord[] = []
@@ -230,11 +231,12 @@ function adapt(key:string, rows:Row[]) {
         }
         recipients = recipient ? [recipient] : []
         if (batchId) batches.set(batchId, recipients)
-        const broadcast = row.data.category === 'system' && row.userId == null
+        const broadcast = ['system', 'loan'].includes(String(row.data.category)) && row.userId == null
         records.push({
           id: String(row.id), type: row.title, sentAt: date(row.createdAt),
           channel: text(row.data.channel, '模拟渠道'),
-          category: row.data.category === 'system' ? '系统' : row.data.category === 'loan' ? '贷／还款' : '—',
+          audience: broadcast ? '系统' : recipient ? '个人' : '—',
+          category: row.data.category === 'system' ? '普通' : row.data.category === 'loan' ? '贷／还款' : '—',
           status: row.status === 'succeeded' ? '发送成功' : row.status === 'failed' ? '发送失败' : status(row.status),
           reason: text(row.data.reason),
           userId: broadcast ? '全部用户' : recipient?.id ?? text(row.data.targets),
