@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue'
 import { adminTimeZone, setAdminTimeZone } from './admin-time'
+import { apiURL } from './api-url'
 
 interface AdminAccount {
   id: number
@@ -21,8 +22,8 @@ export const canOperatePage = (path=window.location.pathname) => adminAccount.va
 let sessionCheck: Promise<boolean> | undefined
 
 function adminRequest(path: string, payload?: object) {
-  return fetch('/api/admin/' + path, {
-    credentials: 'same-origin',
+  return fetch(apiURL('admin/' + path), {
+    credentials: 'include',
     ...(payload === undefined ? {} : {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -37,8 +38,8 @@ async function responseError(response: Response, fallback: string) {
 }
 
 export async function apiData<T>(path: string, method = 'GET', payload?: object): Promise<T> {
-  const send = () => fetch('/api/admin/' + path, {
-    method, credentials: 'same-origin',
+  const send = () => fetch(apiURL('admin/' + path), {
+    method, credentials: 'include',
     ...(payload instanceof Blob ? { body: payload } : payload === undefined ? {} : {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     }),
@@ -87,8 +88,8 @@ export function checkAdminSession() {
 }
 
 export async function loadVerificationPhoto(id: string, kind: string) {
-  const send = () => fetch('/api/admin/demo/verification/' + encodeURIComponent(id) + '/photos/' + encodeURIComponent(kind),
-    { credentials: 'same-origin', cache: 'no-store' })
+  const send = () => fetch(apiURL('admin/demo/verification/' + encodeURIComponent(id) + '/photos/' + encodeURIComponent(kind)),
+    { credentials: 'include', cache: 'no-store' })
   let result = await send()
   if (result.status === 401 && await checkAdminSession()) result = await send()
   if (result.status === 403) throw new Error('没有查看证件照片的权限')

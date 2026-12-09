@@ -2,6 +2,7 @@ import { adminTimeZone, formatAdminTime, formatAdminUnixSeconds, parseAPITime } 
 import { h, reactive, shallowReactive, shallowRef, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { adminAccount, apiData, canViewPage } from './admin-auth'
+import { apiURL } from './api-url'
 import type * as Shapes from './mock-data'
 
 interface Row {
@@ -66,7 +67,7 @@ export const countryOptions = shallowRef<{value:string;label:string}[]>([])
 let countryRequest: Promise<void> | undefined
 function loadCountryOptions() {
   if (countryOptions.value.length) return Promise.resolve()
-  countryRequest ??= fetch('/api/public/countries').then(async result => {
+  countryRequest ??= fetch(apiURL('public/countries')).then(async result => {
     if (!result.ok) throw new Error('国家及地区目录加载失败')
     const {items} = await result.json() as {items:{code:string;nameZh:string}[]}
     countryOptions.value = items.map(row=>({value:row.code,label:row.nameZh})).sort((a,b)=>a.label.localeCompare(b.label,'zh-CN'))

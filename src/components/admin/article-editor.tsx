@@ -2,6 +2,7 @@ import { defineComponent, onBeforeUnmount, onMounted, ref, watch, type PropType 
 import { createEditor, createToolbar, DomEditor, i18nChangeLanguage, SlateEditor, type IDomEditor, type SlateDescendant, type SlateRange } from '@wangeditor/editor'
 import '@wangeditor/editor/dist/css/style.css'
 import { apiData } from '@/lib/admin-auth'
+import { apiURL } from '@/lib/api-url'
 import { Button } from '@/components/ui/button'
 import './article-editor.css'
 
@@ -25,7 +26,7 @@ export type ArticleBlock = {
   alt?: string
 }
 
-const adminMediaURL = (id: number) => '/api/admin/articles/media/' + id
+const adminMediaURL = (id: number) => apiURL('admin/articles/media/' + id)
 const imageSource = (block: ArticleBlock) => block.mediaId ? adminMediaURL(block.mediaId) : block.url
 const blockRuns = (block: ArticleBlock): ArticleRun[] => block.runs ?? [{ text: block.text ?? '', bold: block.type === 'bold' }]
 const listItems = (block: ArticleBlock): ArticleRun[][] => block.items ?? (block.text ?? '').split('\n').filter(line => line.trim()).map(text => [{ text }])
