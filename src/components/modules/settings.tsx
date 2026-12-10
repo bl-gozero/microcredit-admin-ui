@@ -35,6 +35,69 @@ const creditFields = [
   ['capMinor','可借额度上限',100],
 ] as const
 
+const FirstLoanRatesCard = defineComponent({
+  setup() {
+    const fields = [
+      ['low', '低于 15,000'],
+      ['middle', '15,000 至 30,000（含两端）'],
+      ['high', '高于 30,000'],
+    ] as const
+    type Tier = typeof fields[number][0]
+    const values = reactive<Record<Tier, string>>({ low: '', middle: '', high: '' })
+    const ready = ref(false), busy = ref(false), error = ref('')
+    const path = 'settings/first-loan-rates'
+
+    async function load() {
+      busy.value = true
+      error.value = ''
+      try {
+        const rates = await apiData<Record<Tier, number>>(path)
+        for (const [key] of fields) values[key] = String(rates[key])
+        ready.value = true
+      } catch (failure) {
+        error.value = failure instanceof Error ? failure.message : '首贷比例加载失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    async function save() {
+      if (fields.some(([key]) => !/^(?:[1-9]\d?|100)$/.test(values[key].trim()))) {
+        error.value = '首贷比例须为 1 至 100 的整数'
+        return
+      }
+      busy.value = true
+      error.value = ''
+      try {
+        await apiData(path, 'PUT', Object.fromEntries(fields.map(([key]) => [key, Number(values[key])])))
+        ElMessage.success('首贷比例已保存')
+      } catch (failure) {
+        error.value = failure instanceof Error ? failure.message : '首贷比例保存失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    onMounted(load)
+    return () => <Card>
+      <CardHeader><CardTitle class="text-sm">首贷比例规则</CardTitle><CardDescription>按手机评估价格分档，计算首次借款金额。</CardDescription></CardHeader>
+      <CardContent class="grid gap-4 sm:grid-cols-3">
+        {error.value && <p role="alert" class="text-sm text-destructive sm:col-span-3">{error.value}</p>}
+        {!ready.value && busy.value && <p role="status">正在加载首贷比例</p>}
+        {ready.value && fields.map(([key,label]) => <div key={key} class="grid gap-1.5">
+          <Label for={'first-loan-'+key}>{label}（%）</Label>
+          <Input id={'first-loan-'+key} inputmode="numeric" value={values[key]} disabled={busy.value || !canOperatePage()}
+            onValueChange={(value: string) => { values[key] = value }} />
+        </div>)}
+      </CardContent>
+      <CardFooter class="justify-end">
+        {!ready.value && error.value && <Button variant="outline" disabled={busy.value} onClick={load}>重新加载</Button>}
+        {ready.value && canOperatePage() && <Button disabled={busy.value} onClick={save}>保存首贷比例</Button>}
+      </CardFooter>
+    </Card>
+  },
+})
+
 const CreditRulesCard = defineComponent({
   setup(){
     const saved=ref<CreditResponse>()
@@ -389,6 +452,7 @@ export const SettingsModule = defineComponent({
                 <Button disabled={saving.value||!canOperatePage()} onClick={save}>保存配置</Button>
               </CardFooter>
             </Card>
+            <FirstLoanRatesCard />
             <CreditRulesCard />
             <AdminTimeZoneCard />
           </TabsContent>

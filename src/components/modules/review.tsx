@@ -119,7 +119,7 @@ export const ReviewModule = defineComponent({
         { key: 'model', header: '型号', render: (r) => <span class="font-medium">{r.model}</span> },
         { key: 'year', header: '上市年份' },
         { key: 'storage', header: '存储' },
-        { key: 'limit', header: '可借额度', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.limit)}</span> },
+        { key: 'limit', header: '评估价格', className: 'text-right', render: (r) => <span class="tabular-nums">{money(r.limit)}</span> },
         { key: 'matched', header: '匹配用户数', className: 'text-right', render: (r) => <span class="tabular-nums">{r.matched}</span> },
         { key: 'updatedAt', header: '更新时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.updatedAt}</span> },
         {

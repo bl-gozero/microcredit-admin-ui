@@ -118,6 +118,7 @@ const logExportCols: Column<Log>[] = [
   { key: 'time', header: '操作时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.time}</span> },
   { key: 'module', header: '操作模块' },
   { key: 'content', header: '操作内容', render: (r) => <span class="font-medium">{r.content}</span> },
+  { key: 'reason', header: '操作原因' },
   { key: 'before', header: '操作前' },
   { key: 'after', header: '操作后' },
   { key: 'ip', header: 'IP', render: (r) => <span class="font-mono text-xs">{r.ip}</span> },
@@ -148,7 +149,7 @@ const logCols: Column<Log>[] = [
             {[
               ['日志编号', log.id], ['操作人', log.operator], ['操作时间', log.time],
               ['操作模块', log.module], ['关联业务编号', log.businessId], ['结果', log.result],
-              ['IP', log.ip], ['设备', log.device], ['操作内容', log.content],
+              ['IP', log.ip], ['设备', log.device], ['操作内容', log.content], ['操作原因', log.reason],
             ].map(([label, value]) => (
               <div key={label} class={label === '操作内容' ? 'sm:col-span-2' : undefined}>
                 <dt class="text-muted-foreground">{label}</dt>

@@ -23,7 +23,7 @@ interface Row {
 }
 interface Page<T> { items: T[]; total: number; pageSize: number }
 interface UserRow {
-  id: number; realName: string; phone: string; country: string
+  id: number; realName: string; phone: string; country: string; region: string
   status: string; verificationStatus: string; loanStatus: string; createdAt: string
   creditDevice?: string; initialCreditMinor?: number | null; creditIncreaseMinor?: number; unattributedCreditMinor?: number
   lastLoginAt: string | null; lastLoginIp: string; lastLoginDevice: string
@@ -57,7 +57,7 @@ export const showAnnouncements = false
 export const announcements = empty<'announcements'>(), channelStats = empty<'channelStats'>(), admins = empty<'admins'>()
 export const roles = shallowReactive<(Fixture['roles'][number]&{id:string})[]>([]), countryConfigs = empty<'countryConfigs'>()
 export const operationLogs = shallowReactive<(Fixture['operationLogs'][number] & {
-  businessId: string; beforeSnapshot: unknown; afterSnapshot: unknown
+  businessId: string; reason: string; beforeSnapshot: unknown; afterSnapshot: unknown
 })[]>([])
 export const riskRules = shallowReactive<(Fixture['riskRules'][number] & {recordId:number})[]>([])
 export const riskWarnings = empty<'riskWarnings'>(), phoneModels = empty<'phoneModels'>()
@@ -79,7 +79,7 @@ export const countryLabel = (value:string) => countryOptions.value.find(option=>
 export const APPLICATION_FLOW = ['已提交', '审核中', '审核通过', '待签署合同', '谷歌授权', '放款处理中', '放款成功'] as const
 export const TICKET_CATEGORIES = ['注册登录问题', '身份认证问题', '贷款申请问题', '审核进度问题', '放款问题', '还款问题', '账单问题', '账户安全问题', '投诉及建议'] as const
 export const PERMISSION_TYPES = ['菜单权限', '页面访问权限', '数据查看权限', '数据编辑权限', '审核操作权限', '资金操作权限', '数据导出权限']
-export type User = Fixture['users'][number] & { creditDevice: string; initialCreditMinor: number | null; creditIncreaseMinor: number; unattributedCreditMinor: number }
+export type User = Omit<Fixture['users'][number], 'country'> & { country: string; region: string; creditDevice: string; initialCreditMinor: number | null; creditIncreaseMinor: number; unattributedCreditMinor: number }
 
 export const feeConfig = reactive<Fixture['feeConfig']>({
   interestRate:0, serviceFeeRate:0, auditFeeRate:0, penaltyDailyRate:0, liquidatedDailyRate:0, liquidatedCapRate:0, termDays:7,
@@ -115,7 +115,7 @@ export function currencyDigits(currency:string) {
 function user(row: UserRow) {
   return { creditDevice:row.creditDevice || '—',initialCreditMinor:row.initialCreditMinor ?? null,creditIncreaseMinor:row.creditIncreaseMinor ?? 0,unattributedCreditMinor:row.unattributedCreditMinor ?? 0,
     id:String(row.id), name:row.realName || '—', phone:row.phone || '—',
-    registeredAt:date(row.createdAt),lastLoginAt:date(row.lastLoginAt),country:row.country||'—',
+    registeredAt:date(row.createdAt),lastLoginAt:date(row.lastLoginAt),country:row.country||'—',region:row.region||'',
     certStatus:({rejected:'认证失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[row.verificationStatus]??status(row.verificationStatus),
     loanStatus:status(row.loanStatus),accountStatus:row.status==='closed'?'已注销':status(row.status),device:row.lastLoginDevice||'—',ip:row.lastLoginIp||'—',channel:'—' }
 }
@@ -274,7 +274,7 @@ function adapt(key:string, rows:Row[]) {
       perms:r.code==='superadmin'?PERMISSION_TYPES:[...(raw.get('permissions')??[]).some(p=>p.data.role===r.code&&p.data.action==='read')?['数据查看权限']:[],
         ...(raw.get('permissions')??[]).some(p=>p.data.role===r.code&&p.data.action==='write')?['数据编辑权限']:[]]}));break
     case 'audit':mapRows(operationLogs,rows,r=>({id:String(r.id),operator:text(r.data.actor),time:date(r.createdAt),module:text(r.data.resource),
-      businessId:asText(r.data.id),content:text(r.data.reason)||text(r.data.action),before:asText(r.data.before),after:asText(r.data.after),
+      businessId:asText(r.data.id),reason:text(r.data.reason),content:text(r.data.action)||text(r.data.reason),before:asText(r.data.before),after:asText(r.data.after),
       beforeSnapshot:r.data.before,afterSnapshot:r.data.after,ip:text(r.data.ip),device:text(r.data.device),result:status(r.status)||'—'}));break
     case 'regions':mapRows(countryConfigs,rows,r=>({code:r.code,lang:text(r.data.lang),currency:text(r.data.currency),
       dateFormat:text(r.data.dateFormat),tz:text(r.data.tz),products:number(r.data.products),enabled:active(r)}));break

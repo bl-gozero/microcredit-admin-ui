@@ -10,7 +10,7 @@ import { loadPhoneModel } from '@/lib/page-data'
 
 const fields = [
   ['brand', '品牌', 80], ['model', '型号名称', 160],
-  ['limit', '可借额度', 20], ['year', '上市年份（选填）', 4], ['storage', '存储规格（选填）', 80],
+  ['limit', '评估价格', 20], ['year', '上市年份（选填）', 4], ['storage', '存储规格（选填）', 80],
 ] as const
 
 export const PhoneModelDialog = defineComponent({
@@ -76,11 +76,11 @@ export const PhoneModelDialog = defineComponent({
         Object.entries(form.value).flatMap(([key,value])=>typeof value==='string'?[[key,value.trim()]]:[]),
       )
       if (!brand || !model) { error.value = '请填写品牌、型号名称'; return }
-      if (!/^\d+(?:\.\d{1,2})?$/.test(limit)) { error.value = '可借额度须为正数，最多两位小数'; return }
+      if (!/^\d+(?:\.\d{1,2})?$/.test(limit)) { error.value = '评估价格须为正数，最多两位小数'; return }
       const [whole, fraction = ''] = limit.split('.')
       const minor = Number(whole + fraction.padEnd(2,'0'))
       if (!Number.isSafeInteger(minor) || minor < 1 || minor > 1_000_000_000) {
-        error.value = '可借额度须在 0.01 至 10,000,000.00 之间'
+        error.value = '评估价格须在 0.01 至 10,000,000.00 之间'
         return
       }
       if (year && (!/^\d{4}$/.test(year)||Number(year)<1000)) { error.value = '上市年份须为四位年份'; return }
@@ -108,7 +108,7 @@ export const PhoneModelDialog = defineComponent({
       <DialogContent class="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{props.modelId?'编辑手机型号':'新增手机型号'}</DialogTitle>
-          <DialogDescription>设置设备型号和可借额度。启用后可用于额度评估。</DialogDescription>
+          <DialogDescription>设置设备型号和评估价格。启用后可用于额度评估。</DialogDescription>
         </DialogHeader>
         {error.value&&<p role="alert" class="text-sm text-destructive">{error.value}</p>}
         {loading.value ? <p role="status">正在加载型号…</p> : props.modelId && !loaded.value ?

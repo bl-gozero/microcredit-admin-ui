@@ -8,8 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InfoGrid, PageHeader, StatusBadge } from '@/components/admin/shared'
 import { UserAccountActions } from '@/components/modules/user-account-actions'
+import { UserActivity } from '@/components/modules/user-activity'
 import { VerificationPhotos } from '@/components/modules/verification-photos'
-import { applications, countryLabel, users, verifications } from '@/lib/page-data'
+import { applications, countryLabel, loadPageData, users, verifications } from '@/lib/page-data'
 import { apiData, canViewPage } from '@/lib/admin-auth'
 import { money } from '@/lib/format'
 
@@ -107,7 +108,11 @@ const UserDetailPage = defineComponent({
               <ArrowLeft data-icon="inline-start" /> 返回用户列表
             </Button>
           </div>
-          <PageHeader title={user.phone} description={`用户编号 ${user.id} · 注册于 ${user.registeredAt}`} actions={<UserAccountActions key={user.id} userId={user.id} initialStatus={user.accountStatus} loanStatus={user.loanStatus} />} />
+          <PageHeader title={user.phone} description={`用户编号 ${user.id} · 注册于 ${user.registeredAt}`} actions={
+            <UserAccountActions key={user.id} userId={user.id} initialStatus={user.accountStatus}
+              loanStatus={user.loanStatus} country={user.country === '—' ? '' : user.country} region={user.region}
+              onUpdated={() => { void loadPageData(route.path) }} />
+          } />
 
           <Tabs defaultValue="basic">
             <TabsList>
@@ -116,6 +121,7 @@ const UserDetailPage = defineComponent({
               <TabsTrigger value="loan">贷款信息</TabsTrigger>
               <TabsTrigger value="credit">提额记录</TabsTrigger>
               <TabsTrigger value="security">账户安全</TabsTrigger>
+              <TabsTrigger value="activity">操作记录</TabsTrigger>
             </TabsList>
 
             <TabsContent value="basic">
@@ -133,6 +139,7 @@ const UserDetailPage = defineComponent({
                       { label: '初始额度', value: user.initialCreditMinor === null ? '—' : money(user.initialCreditMinor / 100) },
                       { label: '累计提额', value: money(user.creditIncreaseMinor / 100) },
                       { label: '所在国家', value: countryLabel(user.country) },
+                      { label: '所在地区', value: user.region || '—' },
                       { label: '注册渠道', value: user.channel },
                       { label: '注册时间', value: user.registeredAt },
                     ]}
@@ -246,6 +253,10 @@ const UserDetailPage = defineComponent({
                   </ul>
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="activity">
+              <UserActivity key={user.id} userId={user.id} />
             </TabsContent>
 
             <TabsContent value="security">
