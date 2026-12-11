@@ -1,5 +1,6 @@
 import { formatAdminTime } from '@/lib/admin-time'
 import { defineComponent, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { DataTable, type Column } from '@/components/admin/data-table'
@@ -190,11 +191,13 @@ export const ApplicationsModule = defineComponent({
   name: "ApplicationsModule",
   inheritAttrs: false,
   setup() {
+    const route=useRoute()
     return () => {
+      const search=typeof route.query.search==='string'?route.query.search:''
       const options = new Map(applications.filter(row=>row.productId).map(row=>[row.productId,row.product]))
       products.forEach(product=>options.set(product.id,product.id+'-'+product.name))
       return (
-        <DataTable userSearchResource="applications"
+        <DataTable key={search} initialQuery={search} userSearchResource="applications"
           columns={columns}
           data={applications}
           rowKey="id"

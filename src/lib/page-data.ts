@@ -141,9 +141,16 @@ export interface FinanceAmounts {
   days:{date:string;disbursedMinor:number;repaidMinor:number}[]
 }
 export const financeSummary = shallowRef<FinanceAmounts[] | null>(null)
+function repaymentLabel(config?:Record<string,unknown>) {
+  if(config?.repayment==='等额本金分期') {
+    return Array.isArray(config.installmentSchedule)&&config.installmentSchedule.length
+      ?'每期还款（自定义计划）':'每期还款（等额本金）'
+  }
+  return text(config?.repayment,'到期一次性还款')
+}
 export function billFees(id:string) {
   const values=recordData('bills',id)?.data
-  return {service:major(values?.serviceMinor),audit:major(values?.auditMinor),days:Number(values?.days??7)}
+  return {interest:major(values?.interestMinor),service:major(values?.serviceMinor),audit:major(values?.auditMinor),days:Number(values?.days??7),repayment:repaymentLabel(values?.terms as Record<string,unknown>|undefined)}
 }
 const roleLabel: Record<string,string> = {superadmin:'超级管理员',operations:'运营管理员',reviewer:'认证审核员',finance:'财务人员'}
 
@@ -169,7 +176,7 @@ function adapt(key:string, rows:Row[]) {
   switch(key) {
     case 'products': {
       mapRows(products,rows,r=>({id:String(r.id),type:'现金贷',min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'USD')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'USD')),term:String(r.data.days??r.data.termDays??7)+'天',
-        rate:number(r.data.interestBps)/100,repayment:text(r.data.repayment,'到期一次性还款'),
+        rate:number(r.data.interestBps)/100,repayment:repaymentLabel(r.data),
         contractTemplate:typeof r.data.contractTemplateId==='number'?text(r.data.contractTemplateName,String(r.data.contractTemplateId)):'',
         status:active(r)?'已上线':r.status==='disabled'?'已下线':status(r.status),sort:number(r.data.sort)}))
       const t=rows.find(active)?.data
@@ -204,12 +211,16 @@ function adapt(key:string, rows:Row[]) {
         status:completed?'已还款':r.status==='failed'?'还款失败':r.status==='queued'?'待还款':status(r.status),
         early,repaymentType:completed?(early?'提前还款':'正常还款'):'—'}
     });break
-    case 'bills':mapRows(bills,rows,r=>({id:String(r.id),loanId:applicationCode(r),period:'1/1',principal:principal(r),interest:major(r.data.interestMinor),
-      otherFees:major(r.data.serviceMinor)+major(r.data.auditMinor),total:major(r.amountMinor),dueDate:dueDate(number(r.data.dueUnix)),
-      status:r.status==='open'&&number(r.data.dueUnix)<Date.now()/1000?'已逾期':status(r.status)}));break
+    case 'bills':mapRows(bills,rows,r=>{
+      const period=number(r.data.installmentNumber)||1
+      return {id:String(r.id),loanId:applicationCode(r),period:`${period}/${number(terms(r).installmentCount)||1}`,principal:major(r.amountMinor),
+        interest:period===1?major(r.data.interestMinor):0,otherFees:period===1?major(r.data.serviceMinor)+major(r.data.auditMinor):0,
+        total:major(r.amountMinor)+major(r.data.billOverdueMinor)+major(r.data.billPenaltyMinor),dueDate:dueDate(number(r.data.dueUnix)),
+        status:r.status==='open'&&number(r.data.dueUnix)<Date.now()/1000?'已逾期':status(r.status)}
+    });break
     case 'overdue':mapRows(overdueLoans,rows,r=>{
       const days=Math.max(1,Math.ceil((Date.now()/1000-number(r.data.dueUnix))/86400))
-      const p=principal(r), t=terms(r), penalty=Math.round(p*number(t.overdueBps))/10000*days, liquidated=Math.min(major(t.penaltyDaily)*days,major(t.penaltyCap))
+      const p=major(r.amountMinor), t=terms(r), penalty=major(r.data.billOverdueMinor), liquidated=major(r.data.billPenaltyMinor)
       return {id:String(r.id),userName:r.userPhone??'—',loanId:applicationCode(r),dueDate:dueDate(number(r.data.dueUnix)),days,principal:p,penalty,liquidated,
         total:p+penalty+liquidated,level:liquidated>=major(t.penaltyCap)?'封顶':days<=3?'逾期初期':'逾期中期',status:r.data.reminded?'已提醒':'待处理',device:loanDevice(r.data)}
     });break

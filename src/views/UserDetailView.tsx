@@ -11,7 +11,8 @@ import { UserAccountActions } from '@/components/modules/user-account-actions'
 import { UserActivity } from '@/components/modules/user-activity'
 import { VerificationPhotos } from '@/components/modules/verification-photos'
 import { applications, countryLabel, loadPageData, users, verifications } from '@/lib/page-data'
-import { apiData, canViewPage } from '@/lib/admin-auth'
+import { apiData, canOperatePage, canViewPage } from '@/lib/admin-auth'
+import { Textarea } from '@/components/ui/textarea'
 import { money } from '@/lib/format'
 
 type CreditIncrease = { applicationCode: string; beforeMinor: number; afterMinor: number; increaseMinor: number; createdAt: string }
@@ -27,6 +28,47 @@ const profileGroups = [
   ['收款账户', 'bank', { institution: '银行名称', holder: '账户持有人', number: '脱敏账号', type: '账户类型', default: '默认账户' }],
   ['紧急联系人', 'emergency', { name: '姓名', phone: '脱敏手机号' }],
 ] as const
+
+const UserLedgerMode = defineComponent({
+  props:{userId:{type:String,required:true}},
+  setup(props) {
+    const saved = ref<boolean>()
+    const draft = ref(false), reason = ref(''), busy = ref(false)
+    const error = ref('')
+    async function load(save=false) {
+      busy.value = true
+      error.value = ''
+      try {
+        const path='users/'+encodeURIComponent(props.userId)+'/ledger-only'
+        const result = save
+          ? await apiData<{ledgerOnly:boolean}>(path,'PUT',{ledgerOnly:draft.value,reason:reason.value.trim()})
+          : await apiData<{ledgerOnly:boolean}>(path)
+        saved.value = draft.value = result.ledgerOnly
+        reason.value = ''
+      } catch (cause) {
+        error.value = cause instanceof Error ? cause.message : '用户模式请求失败'
+      } finally { busy.value = false }
+    }
+    void load()
+    return () => <Card>
+      <CardHeader><CardTitle class="text-sm">用户端模式</CardTitle></CardHeader>
+      <CardContent class="grid gap-3">
+        <p class="text-sm">{saved.value===undefined?'—':saved.value?'仅记账':'跟随系统设置'}</p>
+        {saved.value!==undefined&&canOperatePage('/users')&&<>
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={draft.value} disabled={busy.value} onChange={event=>{draft.value=(event.target as HTMLInputElement).checked}} />仅记账
+          </label>
+          {draft.value!==saved.value&&<div class="grid gap-2">
+            <Textarea value={reason.value} maxlength={500} disabled={busy.value} placeholder="请输入操作原因" aria-label="操作原因" onValueChange={(value:string)=>{reason.value=value}} />
+            <Button class="justify-self-start" disabled={busy.value||!reason.value.trim()} onClick={()=>void load(true)}>保存模式</Button>
+          </div>}
+        </>}
+        {error.value&&<p role="alert" class="text-sm text-destructive">{error.value}</p>}
+        {error.value&&saved.value===undefined&&<Button class="justify-self-start" variant="outline" onClick={()=>void load()}>重试</Button>}
+      </CardContent>
+    </Card>
+  },
+})
 
 function profileValue(key: string, value: Fields[string], fields: Fields) {
   if (typeof value === 'boolean') return value ? '是' : '否'
@@ -125,6 +167,7 @@ const UserDetailPage = defineComponent({
             </TabsList>
 
             <TabsContent value="basic">
+              <UserLedgerMode key={id} userId={id} />
               <Card>
                 <CardHeader>
                   <CardTitle class="text-sm">基本资料</CardTitle>

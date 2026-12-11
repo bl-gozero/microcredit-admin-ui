@@ -20,7 +20,7 @@ export const DataTable = defineComponent({
   name: "DataTable",
   inheritAttrs: false,
   setup(_, { attrs }) {
-    const queryState = shallowRef('')
+    const queryState = shallowRef(typeof attrs.initialQuery==='string'?attrs.initialQuery:'')
     const userQuery = shallowRef('')
     const matchedUsers = shallowRef<Set<string> | null>(null)
     const searchingUsers = shallowRef(false)

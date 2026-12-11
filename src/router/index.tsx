@@ -24,6 +24,7 @@ const router = createRouter({
     { path: '/review', component: () => import('@/views/ReviewView') },
     { path: '/risk', component: () => import('@/views/RiskView') },
     { path: '/settings', component: () => import('@/views/SettingsView') },
+    { path: '/app-releases', component: () => import('@/views/AppReleasesView') },
     { path: '/support', component: () => import('@/views/SupportView') },
     { path: '/users', component: () => import('@/views/UsersView') },
     { path: '/users/:id', component: () => import('@/views/UserDetailView') },

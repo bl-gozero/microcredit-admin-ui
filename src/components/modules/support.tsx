@@ -1,4 +1,5 @@
 import { defineComponent, shallowRef } from 'vue'
+import { RouterLink } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -6,6 +7,8 @@ import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
 import { recordData, runRecordAction, TICKET_CATEGORIES, tickets } from '@/lib/page-data'
+import { SupportChat } from './support-chat'
+import { canViewPage } from '@/lib/admin-auth'
 
 type TK = (typeof tickets)[number]
 
@@ -32,8 +35,10 @@ export const SupportModule = defineComponent({
           key: 'actions',
           header: '操作',
           className: 'text-right',
-          render: (r) =>
-            ['待处理', '处理中'].includes(r.status) ? (
+          render: (r) => {
+            const ticket=recordData('support',r.id)?.data
+            const applicationCode=typeof ticket?.applicationCode==='string'?ticket.applicationCode:''
+            return ['待处理', '处理中'].includes(r.status) ? (
               <ActionDialog
                 trigger={
                   <Button variant="link" size="sm" class="h-auto p-0">
@@ -46,11 +51,14 @@ export const SupportModule = defineComponent({
                 reasonLabel="回复内容"
                 confirmLabel="标记为已解决"
                 onConfirm={(reason:string) => runRecordAction('support',r.id,'resolve',reason)}>
-                <p class="whitespace-pre-wrap text-sm">{String(recordData('support',r.id)?.data.content ?? recordData('support',r.id)?.data.description ?? '')}</p>
+                {applicationCode&&canViewPage('/applications')&&<RouterLink class="text-sm text-primary underline"
+                  to={{path:'/applications',query:{search:applicationCode}}}>订单 {applicationCode}</RouterLink>}
+                <p class="whitespace-pre-wrap text-sm">{String(ticket?.content ?? ticket?.description ?? '')}</p>
               </ActionDialog>
             ) : (
               <span class="text-xs text-muted-foreground">—</span>
-            ),
+            )
+          },
         },
       ]
 
@@ -59,9 +67,11 @@ export const SupportModule = defineComponent({
       return (
         <Tabs defaultValue="list">
           <TabsList>
+            <TabsTrigger value="chat">在线会话</TabsTrigger>
             <TabsTrigger value="list">工单列表</TabsTrigger>
             <TabsTrigger value="categories">工单分类</TabsTrigger>
           </TabsList>
+          <TabsContent value="chat"><SupportChat /></TabsContent>
           <TabsContent value="list">
             <DataTable userSearchResource="support"
               columns={columns}

@@ -69,6 +69,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { title: '权限管理', href: '/permissions', icon: KeyRound, desc: '管理员、角色、权限、操作日志' },
       { title: '系统设置', href: '/settings', icon: Settings, desc: '基础配置、地区配置、支付配置' },
+      { title: 'App 版本管理', href: '/app-releases', icon: Settings, desc: 'Android 安装包和热更新发布' },
     ],
   },
 ]

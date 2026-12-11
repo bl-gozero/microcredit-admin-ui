@@ -13,7 +13,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     }).trim().replace(/^(0\.0\.0\.0|\[::\]|):/,'127.0.0.1:')
     target ||= 'http://' + address
   }
-  const proxy = { '/api': target || 'http://127.0.0.1:2500' }
+  const proxy = { '/api': { target: target || 'http://127.0.0.1:2500', ws: true } }
   const local = { host: '127.0.0.1', port: 2501, strictPort: true, proxy }
   return {
     plugins: [vueJsx()],

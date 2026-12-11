@@ -15,7 +15,7 @@ import { FeeConfig } from '@/components/modules/fee-config'
 import { ProductEditDialog } from '@/components/modules/product-edit-dialog'
 import { products, refreshAfterWrite, updateRecordStatus } from '@/lib/page-data'
 import { money } from '@/lib/format'
-import { ProductContract, ProductDays, ProductOption, ProductRegion, productOptions, validProductDays } from './product-fields'
+import { ProductContract, ProductOption, ProductRegion, ProductRepaymentFields, productOptions, productRepayment, type ScheduleRow } from './product-fields'
 
 type P = (typeof products)[number]
 
@@ -25,21 +25,23 @@ const ProductDialog = defineComponent({
   setup() {
     const open=ref(false)
     const form=ref<Record<string,string>>({})
+    const schedule=ref<ScheduleRow[]|null>(null)
     const saving=ref(false)
     const error=ref('')
     function setOpen(value:boolean) {
       if(saving.value)return
       open.value=value
-      if(!value){form.value={};error.value=''}
+      if(!value){form.value={};schedule.value=null;error.value=''}
     }
     async function save(status:'draft'|'pending') {
       if(saving.value)return
       const {name='',min='',max='',term='7',sort='',repayment='到期一次性还款',region='',description='',contractTemplateId=''}=form.value
+      const config=productRepayment(repayment,term,form.value.installmentCount??'',form.value.installmentIntervalDays??'',schedule.value)
       if(!contractTemplateId){error.value='请选择合同模板';return}
       const amount=/^\d+(\.\d{1,2})?$/
       if(!name.trim()||!amount.test(min)||!amount.test(max)||Number(min)<=0||Number(max)<Number(min)||
-        !validProductDays(term)||(sort&&!/^\d+$/.test(sort))){
-        error.value='请填写产品名称、有效金额，期限须为 1–365 天'
+        !config||(sort&&!/^\d+$/.test(sort))){
+        error.value='请检查名称、金额和还款配置。总期限须为 1–365 天，自定义计划的本金比例须合计 100%。'
         return
       }
       saving.value=true
@@ -48,7 +50,7 @@ const ProductDialog = defineComponent({
         await apiData('products','POST',{title:name.trim(),status,data:{
           currency:'USD',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
           interestBps:500,serviceBps:300,auditBps:200,penaltyDaily:200,penaltyCap:1000,
-          sort:Number(sort),repayment,region,termDays:Number(term),description:description.trim(),
+          sort:Number(sort),...config,region,description:description.trim(),
           contractTemplateId:Number(contractTemplateId),
         }})
       } catch(e) {
@@ -70,7 +72,7 @@ const ProductDialog = defineComponent({
           <DialogTrigger render={<Button />}>
             <Plus data-icon="inline-start" /> 新建产品
           </DialogTrigger>
-          <DialogContent class="sm:max-w-2xl">
+          <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>新建贷款产品</DialogTitle>
               <DialogDescription>保存后为草稿状态，需提交审核后方可上线。费用规则请在「费用规则配置」中设置。</DialogDescription>
@@ -84,9 +86,11 @@ const ProductDialog = defineComponent({
                     disabled={saving.value} onValueChange={(value:string)=>{form.value[f.id]=value}} />
                 </div>
               ))}
-              <ProductDays id="p-term" value={form.value.term??'7'} disabled={saving.value} onChange={v=>{form.value.term=v}} />
               <div class="grid gap-1.5"><Label for="p-type">产品类型</Label><Input id="p-type" value="现金贷" readonly /></div>
-              <ProductOption id="p-repayment" label="还款方式" value={form.value.repayment??'到期一次性还款'} options={productOptions.repayment} disabled={saving.value} onChange={v=>{form.value.repayment=v}} />
+              <ProductOption id="p-repayment" label="还款方式" value={form.value.repayment??'到期一次性还款'} options={productOptions.repayment} disabled={saving.value} onValueChange={v=>{form.value.repayment=v}} />
+              <ProductRepaymentFields id="p" repayment={form.value.repayment??'到期一次性还款'} term={form.value.term??'7'}
+                count={form.value.installmentCount??''} interval={form.value.installmentIntervalDays??''} schedule={schedule.value} onSchedule={v=>{schedule.value=v}} disabled={saving.value}
+                onTerm={v=>{form.value.term=v}} onCount={v=>{form.value.installmentCount=v}} onInterval={v=>{form.value.installmentIntervalDays=v}} />
               <ProductRegion id="p-region" open={open.value} value={form.value.region??''} disabled={saving.value} onChange={(v:string)=>{form.value.region=v}} />
               <ProductContract id="p-contract" open={open.value} value={form.value.contractTemplateId??''} disabled={saving.value} onChange={(v:string)=>{form.value.contractTemplateId=v}} />
               <div class="flex flex-col gap-1.5 sm:col-span-2">

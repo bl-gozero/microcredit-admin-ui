@@ -273,6 +273,43 @@ const Field = defineComponent({
   },
 })
 
+const UserAppModeCard = defineComponent({
+  setup() {
+    const mode = ref<'loan'|'ledger'>()
+    const busy = ref(false)
+    const error = ref('')
+    const switchVersion = ref(0)
+    async function load(next?:'loan'|'ledger') {
+      busy.value = true
+      error.value = ''
+      try {
+        const result = next
+          ? await apiData<{mode:'loan'|'ledger'}>('settings/app-mode','PUT',{mode:next})
+          : await apiData<{mode:'loan'|'ledger'}>('settings/app-mode')
+        mode.value = result.mode
+      } catch (cause) {
+        error.value = cause instanceof Error ? cause.message : '应用模式请求失败'
+        if (next) switchVersion.value++
+      } finally { busy.value = false }
+    }
+    onMounted(()=>void load())
+    return () => <Card class="max-w-3xl">
+      <CardHeader>
+        <CardTitle>用户端应用模式</CardTitle>
+        <CardDescription>切换支持双模式的用户端默认入口。独立记账版始终使用记账模式。</CardDescription>
+      </CardHeader>
+      <CardContent class="grid gap-3">
+        <div class="flex items-center gap-3">
+          <Switch key={switchVersion.value} id="default-ledger-mode" checked={mode.value==='ledger'} disabled={busy.value||!mode.value||!canOperatePage('/settings')}
+            onCheckedChange={(checked:boolean)=>void load(checked?'ledger':'loan')} />
+          <Label for="default-ledger-mode">{mode.value==='ledger'?'记账模式':mode.value==='loan'?'借款模式':'记账模式开关'}</Label>
+        </div>
+        {error.value&&<div class="flex items-center gap-2"><p role="alert" class="text-sm text-destructive">{error.value}</p><Button variant="ghost" size="sm" onClick={()=>void load()}>重试</Button></div>}
+      </CardContent>
+    </Card>
+  },
+})
+
 const AdminTimeZoneCard = defineComponent({
   setup() {
     const draft = ref<string>()
@@ -454,6 +491,7 @@ export const SettingsModule = defineComponent({
             </Card>
             <FirstLoanRatesCard />
             <CreditRulesCard />
+            <UserAppModeCard />
             <AdminTimeZoneCard />
           </TabsContent>
           <TabsContent value="region">

@@ -13,6 +13,7 @@ export default defineComponent({
       faq: '常见问题', news: '企业动态', license: '金融服务许可', security: '数据安全认证',
       registration: '营业执照', partners: '合作机构证明',
       'privacy-policy': '隐私政策', 'user-agreement': '用户协议', 'loan-agreement': '贷款协议',
+      'ledger-user-agreement': '记账用户协议', 'ledger-privacy-policy': '记账隐私政策',
     }
     const statuses: Record<string, string> = { draft: '草稿', published: '已发布', withdrawn: '已撤回' }
     type Article = { id: number; category: string; title: string; blocks?: ArticleBlock[]; status: string; publishedAt?: string }
