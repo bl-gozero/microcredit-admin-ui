@@ -73,7 +73,7 @@ const UserLedgerMode = defineComponent({
 function profileValue(key: string, value: Fields[string], fields: Fields) {
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (typeof value === 'number' && key.endsWith('Minor')) {
-    const currency = typeof fields.currency === 'string' ? fields.currency : 'USD'
+    const currency = typeof fields.currency === 'string' ? fields.currency : 'PKR'
     const digits = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: currency }).resolvedOptions().maximumFractionDigits ?? 2
     return new Intl.NumberFormat('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 10 ** digits)
   }

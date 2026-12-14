@@ -35,6 +35,50 @@ const creditFields = [
   ['capMinor','可借额度上限',100],
 ] as const
 
+const LockCostCard = defineComponent({
+  setup() {
+    const path='settings/lock-cost'
+    const amount=ref(''), rate=ref(''), ready=ref(false), saving=ref(false), error=ref('')
+    type Cost = {usdMinor:number;rateMicros:number}
+    async function load() {
+      try {
+        const result=await apiData<Cost>(path)
+        amount.value=String(result.usdMinor/100)
+        rate.value=result.rateMicros ? String(result.rateMicros/1_000_000) : ''
+        ready.value=true
+      } catch (e) {
+        error.value=e instanceof Error?e.message:'读取锁机费用失败'
+      }
+    }
+    onMounted(load)
+    async function save() {
+      error.value=''
+      if (!/^\d+(?:\.\d{1,2})?$/.test(amount.value) || (rate.value && !/^\d+(?:\.\d{1,6})?$/.test(rate.value))) {
+        error.value='请输入有效的费用和汇率'
+        return
+      }
+      saving.value=true
+      try {
+        await apiData(path,'PUT',{usdMinor:Math.round(Number(amount.value)*100),rateMicros:Math.round(Number(rate.value)*1_000_000)})
+        ElMessage.success('锁机费用已保存')
+      } catch (e) {
+        error.value=e instanceof Error?e.message:'保存失败'
+      } finally {
+        saving.value=false
+      }
+    }
+    return ()=><Card>
+      <CardHeader><CardTitle>Google 授权锁机费用</CardTitle><CardDescription>授权成功时记录平台成本。汇率留空时，PKR 金额标为待折算。</CardDescription></CardHeader>
+      <CardContent class="grid gap-4 sm:grid-cols-2">
+        <label class="grid gap-2">费用（USD）<input class="rounded-md border bg-background px-3 py-2" inputmode="decimal" value={amount.value} disabled={!ready.value||saving.value||!canOperatePage()} onInput={(e:Event)=>{amount.value=(e.target as HTMLInputElement).value}} /></label>
+        <label class="grid gap-2">结算汇率（1 USD 对应 PKR）<input class="rounded-md border bg-background px-3 py-2" inputmode="decimal" value={rate.value} disabled={!ready.value||saving.value||!canOperatePage()} onInput={(e:Event)=>{rate.value=(e.target as HTMLInputElement).value}} /></label>
+        {error.value&&<p role="alert" class="text-sm text-destructive">{error.value}</p>}
+      </CardContent>
+      {canOperatePage()&&<CardFooter><Button disabled={!ready.value||saving.value} onClick={save}>保存</Button></CardFooter>}
+    </Card>
+  },
+})
+
 const FirstLoanRatesCard = defineComponent({
   setup() {
     const fields = [
@@ -490,6 +534,7 @@ export const SettingsModule = defineComponent({
               </CardFooter>
             </Card>
             <FirstLoanRatesCard />
+            <LockCostCard />
             <CreditRulesCard />
             <UserAppModeCard />
             <AdminTimeZoneCard />

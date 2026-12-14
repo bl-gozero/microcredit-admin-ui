@@ -9,7 +9,7 @@ const ReviewPage = defineComponent({
     return () => {
       return (
         <>
-          <PageHeader title="贷款审核" description="维护手机型号库及对应可借额度，系统按型号库自动完成额度评估与审核。" />
+          <PageHeader title="手机额度" description="维护手机型号库及对应可借额度，系统按型号库自动完成额度评估与审核。" />
           <ReviewModule />
         </>
       )

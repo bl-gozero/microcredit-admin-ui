@@ -47,7 +47,7 @@ export const FeeConfig = defineComponent({
     watch(selected,product=>{
       const data=product&&recordData('products',product.id)?.data
       if(!data)return
-      const unit=10**currencyDigits(String(data.currency??'USD'))
+      const unit=10**currencyDigits(String(data.currency??'PKR'))
       const config={
         termDays:Number(data.termDays??7),interestRate:Number(data.interestBps??0)/100,
         serviceFeeRate:Number(data.serviceBps??0)/100,auditFeeRate:Number(data.auditBps??0)/100,
@@ -83,7 +83,7 @@ export const FeeConfig = defineComponent({
       const principal = principalState.value
       const overdueDays = overdueDaysState.value
       const product = selected.value
-      const unit = 10**currencyDigits(String(product && recordData('products',product.id)?.data.currency || 'USD'))
+      const unit = 10**currencyDigits(String(product && recordData('products',product.id)?.data.currency || 'PKR'))
       const fee = (rate:number)=>Math.round(Math.round(principal*unit)*Math.round(rate*100)/10000)/unit
 
       const upfrontRate = cfg.interestRate + cfg.serviceFeeRate + cfg.auditFeeRate

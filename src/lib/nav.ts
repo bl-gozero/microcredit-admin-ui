@@ -41,7 +41,7 @@ export const navGroups: NavGroup[] = [
       { title: '贷款产品', href: '/products', icon: Package, desc: '产品列表、产品配置、费用配置' },
       { title: '贷款申请', href: '/applications', icon: FileInput, desc: '申请列表、申请详情、申请状态' },
       { title: '风险管理', href: '/risk', icon: ShieldAlert, desc: '风险规则、风险预警、人工复核' },
-      { title: '贷款审核', href: '/review', icon: Smartphone, desc: '手机型号库、自动额度评估' },
+      { title: '手机额度', href: '/review', icon: Smartphone, desc: '手机型号库、自动额度评估' },
       { title: '合同管理', href: '/contracts', icon: FileSignature, desc: '合同列表、合同模板、签署记录' },
       { title: '放款管理', href: '/disbursements', icon: Banknote, desc: '放款申请、放款记录、失败处理' },
     ],
@@ -53,6 +53,13 @@ export const navGroups: NavGroup[] = [
       { title: '逾期管理', href: '/overdue', icon: AlarmClock, desc: '逾期列表、逾期等级、逾期处理' },
       { title: '账单管理', href: '/bills', icon: ReceiptText, desc: '账单列表、还款计划、账单详情' },
       { title: '财务管理', href: '/finance', icon: Landmark, desc: '资金流水、对账管理、财务报表' },
+    ],
+  },
+  {
+    label: '数据统计',
+    items: [
+      { title: '金额统计', href: '/amount-statistics', icon: Landmark, desc: '最近七天的到期、回收及复贷统计' },
+      { title: '还款统计', href: '/repayment-statistics', icon: ReceiptText, desc: '还款、展期与逾期档统计' },
     ],
   },
   {

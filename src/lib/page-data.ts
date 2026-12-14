@@ -10,6 +10,7 @@ interface Row {
   code: string
   title: string
   status: string
+  canAdjustDueTime?: boolean
   userId: number | null
   userPhone?: string
   parentId: number | null
@@ -175,14 +176,14 @@ function adapt(key:string, rows:Row[]) {
   }
   switch(key) {
     case 'products': {
-      mapRows(products,rows,r=>({id:String(r.id),type:'现金贷',min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'USD')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'USD')),term:String(r.data.days??r.data.termDays??7)+'天',
+      mapRows(products,rows,r=>({id:String(r.id),type:'现金贷',min:number(r.data.min)/10**currencyDigits(text(r.data.currency,'PKR')),max:number(r.data.max)/10**currencyDigits(text(r.data.currency,'PKR')),term:String(r.data.days??r.data.termDays??7)+'天',
         rate:number(r.data.interestBps)/100,repayment:repaymentLabel(r.data),
         contractTemplate:typeof r.data.contractTemplateId==='number'?text(r.data.contractTemplateName,String(r.data.contractTemplateId)):'',
         status:active(r)?'已上线':r.status==='disabled'?'已下线':status(r.status),sort:number(r.data.sort)}))
       const t=rows.find(active)?.data
       Object.assign(feeConfig,{interestRate:number(t?.interestBps)/100,serviceFeeRate:number(t?.serviceBps)/100,
         auditFeeRate:number(t?.auditBps)/100,penaltyDailyRate:number(t?.overdueBps)/100,
-        liquidatedDailyRate:number(t?.penaltyDaily)/10**currencyDigits(text(t?.currency,'USD')),liquidatedCapRate:number(t?.penaltyCap)/10**currencyDigits(text(t?.currency,'USD')),termDays:number(t?.termDays??7)})
+        liquidatedDailyRate:number(t?.penaltyDaily)/10**currencyDigits(text(t?.currency,'PKR')),liquidatedCapRate:number(t?.penaltyCap)/10**currencyDigits(text(t?.currency,'PKR')),termDays:number(t?.termDays??7)})
       break
     }
     case 'applications': mapRows(applications,rows,r=>({userName:r.userPhone??'—',productId:String(r.data.productId??''),flowVersion:number(r.data.flowVersion),

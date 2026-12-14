@@ -48,7 +48,7 @@ const ProductDialog = defineComponent({
       error.value=''
       try {
         await apiData('products','POST',{title:name.trim(),status,data:{
-          currency:'USD',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
+          currency:'PKR',min:Math.round(Number(min)*100),max:Math.round(Number(max)*100),overdueBps:500,
           interestBps:500,serviceBps:300,auditBps:200,penaltyDaily:200,penaltyCap:1000,
           sort:Number(sort),...config,region,description:description.trim(),
           contractTemplateId:Number(contractTemplateId),

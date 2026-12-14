@@ -16,10 +16,10 @@ function currencyLabel(currency:string) {
   return currency==='USD'?'美元':currency
 }
 
-function amount(minor:number,currency:string,label=currency==='USD'?'':currency) {
+function amount(minor:number,currency:string,label=currency) {
   const digits=/^[A-Z]{3}$/.test(currency)?currencyDigits(currency):2
   return minor === 0 && !currency ? '0'
-    : `${(minor/10**digits).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits})} ${label}`.trim()
+    : `${(minor/10**digits).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits})} ${currency==='PKR'?'':label}`.trim()
 }
 
 function totals(get:(row:FinanceAmounts)=>number,forExport=false) {

@@ -27,6 +27,8 @@ type LoanContext = {
   applicant?:{phone:string;country:string;realName:string;verificationStatus:string;documentType:string;verifiedAt:string;payout?:{institution:string;type:string;last4:string}}
   profile?:{employment:string;monthlyIncomeMinor:number;monthlyDebtMinor:number}
   authorization?:{method:string;result:string;at:string}
+  lockCost?:{usdMinor:number;pkrMinor?:number;rateMicros:number;effectiveAt?:string}
+  extensions?:{extensionNumber:number;dueUnix:number;nextDueUnix:number;totalMinor:number}[]
 }
 const dateText=(value?:string)=>value?formatAdminTime(value):'未记录'
 const jobs:Record<string,string>={employed:'受雇','self-employed':'自雇',student:'学生',other:'其他'}
@@ -71,6 +73,16 @@ const ApplicationContext=defineComponent({
           {label:'综合借款成本',value:data.interestMinor===undefined?undefined:format(data.interestMinor+(data.serviceMinor??0)+(data.auditMinor??0))},
           {label:'实际到账',value:format(data.netMinor)},{label:'到期应还',value:format(data.principalMinor)}])}
         {section('用户授权记录',[{label:'方式',value:auth?.method},{label:'结果',value:auth?.result},{label:'授权时间',value:dateText(auth?.at)}])}
+        {data.lockCost && section('平台锁机成本',[
+          {label:'原始费用',value:`USD ${(data.lockCost.usdMinor/100).toFixed(2)}`},
+          {label:'折算费用',value:data.lockCost.pkrMinor===undefined?'待折算':`Rs ${(data.lockCost.pkrMinor/100).toFixed(2)}`},
+          {label:'结算汇率',value:data.lockCost.rateMicros?String(data.lockCost.rateMicros/1_000_000):'待配置'},
+          {label:'汇率生效时间',value:dateText(data.lockCost.effectiveAt)},
+        ])}
+        {section('展期记录',[{label:'展期次数',value:String(data.extensions?.length??0)},...(data.extensions??[]).map(item=>({
+          label:`第 ${item.extensionNumber} 次展期`,
+          value:`${dateText(new Date(item.dueUnix*1000).toISOString())} → ${dateText(new Date(item.nextDueUnix*1000).toISOString())} · ${format(item.totalMinor)}`,
+        }))])}
       </>
     }
   },
