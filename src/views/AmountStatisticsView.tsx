@@ -1,3 +1,4 @@
+import { currencyDigits } from '@/lib/page-data'
 import { defineComponent, onMounted, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/admin/shared'
@@ -57,7 +58,7 @@ export default defineComponent({
 
     function cells(row:Row,currency:string) {
       const style = currency ? new Intl.NumberFormat('zh-CN',{style:'currency',currency,currencyDisplay:'code'}) : null
-      const divisor=10**(style?.resolvedOptions().maximumFractionDigits ?? 2)
+      const divisor=10**(currency ? currencyDigits(currency) : 2)
       const number = new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
       const money=(value:number)=>currency==='PKR' || !style ? number.format(value/divisor) : style.format(value/divisor)
       const profit=row.recovered-row.funded-row.lockCost-row.paymentCost

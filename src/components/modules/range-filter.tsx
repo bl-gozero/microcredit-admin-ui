@@ -30,16 +30,20 @@ export const RangeFilter = defineComponent({
       to.value=end.toISOString().slice(0,10)
       void reloadOverview(from.value,to.value)
     }
+    function validRange() {
+      if(!from.value||!to.value)return false
+      const days=(Date.parse(to.value)-Date.parse(from.value))/86_400_000
+      return days>=0&&days<366
+    }
     function custom(key:'from'|'to',value:string) {
       (key==='from'?from:to).value=value
-      if(from.value&&to.value&&from.value<=to.value) void reloadOverview(from.value,to.value)
+      if(validRange()) void reloadOverview(from.value,to.value)
     }
 
     return () => {
       const range = rangeState.value
       return (
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs text-muted-foreground">统计日期按北京时间</span>
           <div role="radiogroup" aria-label="统计时间范围" class="inline-flex flex-wrap gap-0.5 rounded-lg border bg-card p-1">
             {RANGES.map((r) => (
               <button
@@ -62,6 +66,7 @@ export const RangeFilter = defineComponent({
               <Input type="date" aria-label="开始日期" class="h-8 w-36" value={from.value} onValueChange={(value:string)=>custom('from',value)} />
               <span class="text-muted-foreground">至</span>
               <Input type="date" aria-label="结束日期" class="h-8 w-36" value={to.value} onValueChange={(value:string)=>custom('to',value)} />
+              {from.value&&to.value&&!validRange() && <span class="text-xs text-destructive">请选择有效的日期范围，最多 366 天</span>}
             </div>
           ) : null}
         </div>

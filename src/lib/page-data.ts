@@ -86,11 +86,18 @@ export const feeConfig = reactive<Fixture['feeConfig']>({
   interestRate:0, serviceFeeRate:0, auditFeeRate:0, penaltyDailyRate:0, liquidatedDailyRate:0, liquidatedCapRate:0, termDays:7,
 })
 const metric = (): number => Number.NaN
+export type OverviewAmounts = {
+  currency:string; fundedMinor:number; todayFundedMinor:number; monthFundedMinor:number
+  repaidMinor:number; todayRepaidMinor:number; principalMinor:number; balanceMinor:number; overdueMinor:number
+}
+export const dashboardAmounts=shallowRef<OverviewAmounts[]|null>(null)
+export const dashboardError=shallowRef('')
+export const dashboardLoading=shallowRef(false)
+export const dashboardRange=shallowRef<{from:string;to:string}|null>(null)
 export const dashboardStats = reactive({
   users:{total:metric(),today:metric(),week:metric(),month:metric(),verifying:metric(),verified:metric(),restricted:metric()},
   loans:{total:metric(),today:metric(),pending:metric(),approved:metric(),rejected:metric(),disbursed:metric()},
-  funds:{totalDisbursed:metric(),todayDisbursed:metric(),monthDisbursed:metric(),totalRepaid:metric(),todayRepaid:metric(),outstandingPrincipal:metric(),balance:metric()},
-  risk:{overdueCount:metric(),overdueAmount:metric(),overdueRate:metric(),abnormal:metric(),warnings:metric()},
+  risk:{overdueCount:metric(),abnormal:metric(),warnings:metric()},
 })
 const statuses: Record<string,string> = {
   active:'正常', disabled:'已停用', restricted:'受限', closing:'注销中', closed:'已关闭',
@@ -111,6 +118,8 @@ function loanDevice(data:Row['data']) {
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : Number.NaN
 const major = (value:unknown) => number(value)/100
 export function currencyDigits(currency:string) {
+  // Loan amounts in PKR are stored in hundredths of a rupee.
+  if(currency==='PKR')return 2
   return new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits ?? 2
 }
 function user(row: UserRow) {
@@ -329,36 +338,46 @@ export async function searchBusinessUsers(resource:string, value:string) {
 }
 
 let overviewSequence = 0
-async function overview(query:Record<string,string>={}) {
+let lastOverviewRequest = {from:'',to:''}
+
+export async function reloadOverview(from:string,to:string) {
   const sequence=++overviewSequence
-  const params=new URLSearchParams(query)
-  const result=await apiData<{total:number;daily:number;weekly:number;monthly:number;verified:number;verificationSubmitted:number;restricted:number;trend:{date:string;count:number}[]}>('overview?'+params)
-  if(sequence!==overviewSequence) return
-  Object.assign(dashboardStats.users,{total:result.total,today:result.daily,week:result.weekly,month:result.monthly,verifying:result.verificationSubmitted,verified:result.verified,restricted:result.restricted})
-  replace(dashboardTrend,result.trend.map(r=>({date:r.date.slice(5),newUsers:r.count})))
+  lastOverviewRequest={from,to}
+  dashboardLoading.value=true
+  dashboardError.value=''
+  const params=new URLSearchParams(from&&to?{from,to}:{})
   try {
-    const business=await apiData<{counts:Record<string,number>;finances:{currency:string;fundedMinor:number;repaidMinor:number}[];
-      trend:{date:string;applications:number;disbursedMinor:number|null;repaidMinor:number|null;approvalRate:number|null;overdueRate:number|null}[]}>('demo-overview?'+params)
-    if(sequence!==overviewSequence) return
-    Object.assign(dashboardStats.loans,{total:business.counts.applications})
-    dashboardStats.risk.warnings=business.counts.risk_records
-    dashboardStats.funds.totalDisbursed=business.finances.length===1?major(business.finances[0].fundedMinor):Number.NaN
-    dashboardStats.funds.totalRepaid=business.finances.length===1?major(business.finances[0].repaidMinor):Number.NaN
-    const registration=new Map(result.trend.map(row=>[row.date,row.count]))
+    const [users,business]=await Promise.all([
+      apiData<{total:number;daily:number;weekly:number;monthly:number;verified:number;verificationSubmitted:number;restricted:number;trend:{date:string;count:number}[]}>('overview?'+params),
+      apiData<{snapshot:{loans:typeof dashboardStats.loans;risk:typeof dashboardStats.risk;amounts:OverviewAmounts[]};
+        trend:{date:string;applications:number;disbursedMinor:number|null;repaidMinor:number|null;approvalRate:number|null;overdueRate:number|null}[]}>('demo-overview?'+params),
+    ])
+    if(sequence!==overviewSequence)return
+    const registration=new Map(users.trend.map(row=>[row.date,row.count]))
+    Object.assign(dashboardStats.users,{total:users.total,today:users.daily,week:users.weekly,month:users.monthly,verifying:users.verificationSubmitted,verified:users.verified,restricted:users.restricted})
+    Object.assign(dashboardStats.loans,business.snapshot.loans)
+    Object.assign(dashboardStats.risk,business.snapshot.risk)
+    dashboardAmounts.value=business.snapshot.amounts
     replace(dashboardTrend,business.trend.map(row=>({
       date:row.date.slice(5),newUsers:registration.get(row.date),applications:row.applications,
       disbursed:row.disbursedMinor===null?undefined:major(row.disbursedMinor),
       repaid:row.repaidMinor===null?undefined:major(row.repaidMinor),
       approvalRate:row.approvalRate??undefined,overdueRate:row.overdueRate??undefined,
     })))
-    dashboardStats.risk.overdueRate=business.trend.at(-1)?.overdueRate??Number.NaN
-  } catch (error) {
-    if(sequence!==overviewSequence) return
-    dashboardStats.loans.total=dashboardStats.risk.warnings=dashboardStats.funds.totalDisbursed=dashboardStats.funds.totalRepaid=Number.NaN
-    dashboardStats.risk.overdueRate=Number.NaN
-    throw error
+    const first=business.trend[0]
+    const last=business.trend[business.trend.length-1]
+    dashboardRange.value=first&&last?{from:first.date,to:last.date}:null
+  } catch(error) {
+    if(sequence===overviewSequence)dashboardError.value=error instanceof Error?error.message:'无法加载统计'
+  } finally {
+    if(sequence===overviewSequence)dashboardLoading.value=false
   }
 }
+
+export function retryOverview() {
+  return reloadOverview(lastOverviewRequest.from,lastOverviewRequest.to)
+}
+
 const routes:Record<string,string[]> = {
   users:['users','country-directory'],applications:['applications','products','users'],bills:['bills','products'],
   contracts:['contracts','contract-templates'],disbursements:['applications','disbursements'],finance:['finance','reconciliation','finance-summary'],
@@ -383,7 +402,7 @@ export async function loadPageData(path:string) {
     return false
   })
   const result=await Promise.allSettled(keys.map(async key=>{
-    if (key==='overview') return overview()
+    if (key==='overview') return reloadOverview('','')
     if (key==='country-directory') return loadCountryOptions()
     if (key==='finance-summary') {
       financeSummary.value=null
@@ -471,11 +490,6 @@ export async function reloadResource(key:string) {
     if(records)adapt(linked,records)
   }
 }
-export async function reloadOverview(from:string,to:string) {
-  try {await overview(from&&to?{from,to}:{})} catch(error){ElMessage.error(error instanceof Error?error.message:'无法加载统计')}
-}
-
-
 const primaryIDKeys = new Set(['products','contracts','contract-templates','message-templates','support','reconciliation','messages','risk','bills','overdue'])
 
 export function recordData(key:string, identifier:string|number) {

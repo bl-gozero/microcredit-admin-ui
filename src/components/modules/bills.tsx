@@ -1,3 +1,5 @@
+import { extensionPayments, type ExtensionPayment } from './extension-payments'
+import { apiData } from '@/lib/admin-auth'
 import { defineComponent, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Button } from '@/components/ui/button'
@@ -50,10 +52,27 @@ const BillDetail = defineComponent({
       }
     }
 
+    const extensions=ref<ExtensionPayment[]>([])
+    const extensionsBusy=ref(false)
+    const extensionsError=ref('')
+    async function loadExtensions(id:string) {
+      if(extensionsBusy.value)return
+      extensions.value=[]
+      extensionsBusy.value=true
+      extensionsError.value=''
+      try {
+        extensions.value=(await apiData<{items:ExtensionPayment[]}>(`demo/bills/${id}/extensions`)).items
+      } catch (reason) {
+        extensionsError.value=reason instanceof Error?reason.message:'无法加载展期记录'
+      } finally {
+        extensionsBusy.value=false
+      }
+    }
+
     function render({ row }: { row: B }) {
       const {interest,service,audit,days,repayment}=billFees(row.id)
       return (
-        <Sheet>
+        <Sheet onOpenChange={(opened:boolean)=>{if(opened)void loadExtensions(row.id)}}>
           <SheetTrigger render={<Button variant="link" size="sm" class="h-auto p-0" />}>账单详情</SheetTrigger>
           <SheetContent class="w-full overflow-y-auto sm:max-w-lg">
             <SheetHeader>
@@ -90,6 +109,9 @@ const BillDetail = defineComponent({
                   ]}
                 />
               </section>
+              {extensionsBusy.value ? <p role="status">正在加载展期记录…</p> : extensionsError.value
+                ? <div role="alert">{extensionsError.value} <Button variant="link" onClick={()=>loadExtensions(row.id)}>重试</Button></div>
+                : extensionPayments(extensions.value)}
               {row.status === '已逾期' ? <Notice tone="danger">该账单已逾期，罚息与违约金将按日累计，详见逾期管理。</Notice> : null}
             </div>
           </SheetContent>

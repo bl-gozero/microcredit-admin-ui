@@ -10,7 +10,7 @@ import { InfoGrid, PageHeader, StatusBadge } from '@/components/admin/shared'
 import { UserAccountActions } from '@/components/modules/user-account-actions'
 import { UserActivity } from '@/components/modules/user-activity'
 import { VerificationPhotos } from '@/components/modules/verification-photos'
-import { applications, countryLabel, loadPageData, users, verifications } from '@/lib/page-data'
+import { applications, countryLabel, currencyDigits, loadPageData, users, verifications } from '@/lib/page-data'
 import { apiData, canOperatePage, canViewPage } from '@/lib/admin-auth'
 import { Textarea } from '@/components/ui/textarea'
 import { money } from '@/lib/format'
@@ -18,14 +18,13 @@ import { money } from '@/lib/format'
 type CreditIncrease = { applicationCode: string; beforeMinor: number; afterMinor: number; increaseMinor: number; createdAt: string }
 
 type Fields = Record<string, string | number | boolean | undefined>
-type VerificationProfile = { personal?: Fields; work?: Fields; bank?: Fields; emergency?: Fields; document?: Fields }
+type VerificationProfile = { personal?: Fields; work?: Fields; emergency?: Fields; document?: Fields; wallets?: {institution:string;last4:string;default:boolean}[] }
 
 const profileGroups = [
   ['个人基本信息', 'personal', { realName: '证件姓名', birthDate: '出生日期', nationality: '国籍', residence: '居住国家', address: '居住地址' }],
   ['证件信息', 'document', { type: '证件类型', maskedNumber: '脱敏证件号' }],
   ['工作与财务信息', 'work', { employment: '工作状态', occupation: '职业', tenure: '工作年限', company: '公司名称',
     monthlyIncomeMinor: '月收入', monthlyExpenseMinor: '月支出', monthlyDebtMinor: '现有负债', source: '还款来源' }],
-  ['收款账户', 'bank', { institution: '银行名称', holder: '账户持有人', number: '脱敏账号', type: '账户类型', default: '默认账户' }],
   ['紧急联系人', 'emergency', { name: '姓名', phone: '脱敏手机号' }],
 ] as const
 
@@ -74,7 +73,7 @@ function profileValue(key: string, value: Fields[string], fields: Fields) {
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (typeof value === 'number' && key.endsWith('Minor')) {
     const currency = typeof fields.currency === 'string' ? fields.currency : 'PKR'
-    const digits = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: currency }).resolvedOptions().maximumFractionDigits ?? 2
+    const digits = currencyDigits(currency)
     return new Intl.NumberFormat('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 10 ** digits)
   }
   if ((key === 'nationality' || key === 'residence') && typeof value === 'string') return countryLabel(value)
@@ -252,6 +251,18 @@ const UserDetailPage = defineComponent({
                   {!canViewPage('/verification') && <p class="text-sm text-muted-foreground">没有查看认证资料的权限</p>}
                   {profileBusy.value && <p role="status">正在加载认证资料</p>}
                   {profileError.value && <div class="flex items-center gap-2"><p role="alert">{profileError.value}</p><Button size="sm" variant="outline" onClick={loadProfile}>重试</Button></div>}
+                  {profile.value && <section class="space-y-2">
+                    <h3 class="text-sm font-semibold">钱包账户</h3>
+                    {profile.value.wallets?.length ? <ul class="grid gap-3 sm:grid-cols-2">
+                      {profile.value.wallets.map(wallet=><li key={wallet.institution} class="space-y-2 rounded-lg border bg-muted/30 p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="text-sm font-semibold">{wallet.institution}</span>
+                          {wallet.default && <span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">默认收款</span>}
+                        </div>
+                        <div class="font-mono text-sm tabular-nums text-muted-foreground">*******{wallet.last4}</div>
+                      </li>)}
+                    </ul> : <p class="text-sm text-muted-foreground">未绑定钱包</p>}
+                  </section>}
                   {profile.value && profileGroups.map(([title, group, labels]) => {
                     const fields = profile.value?.[group]
                     return <section key={group} class="space-y-2">

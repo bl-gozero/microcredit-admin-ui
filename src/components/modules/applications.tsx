@@ -1,3 +1,4 @@
+import { extensionPayments, type ExtensionPayment } from './extension-payments'
 import { formatAdminTime } from '@/lib/admin-time'
 import { defineComponent, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -6,7 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { FlowSteps } from '@/components/admin/flow-steps'
 import { InfoGrid, StatusBadge } from '@/components/admin/shared'
-import { APPLICATION_FLOW, applications, products, refreshAfterWrite } from '@/lib/page-data'
+import { APPLICATION_FLOW, applications, currencyDigits, products, refreshAfterWrite } from '@/lib/page-data'
 import { money } from '@/lib/format'
 import { apiData,canOperatePage } from '@/lib/admin-auth'
 import { ActionDialog } from '@/components/admin/action-dialog'
@@ -28,7 +29,7 @@ type LoanContext = {
   profile?:{employment:string;monthlyIncomeMinor:number;monthlyDebtMinor:number}
   authorization?:{method:string;result:string;at:string}
   lockCost?:{usdMinor:number;pkrMinor?:number;rateMicros:number;effectiveAt?:string}
-  extensions?:{extensionNumber:number;dueUnix:number;nextDueUnix:number;totalMinor:number}[]
+  extensions?:ExtensionPayment[]
 }
 const dateText=(value?:string)=>value?formatAdminTime(value):'未记录'
 const jobs:Record<string,string>={employed:'受雇','self-employed':'自雇',student:'学生',other:'其他'}
@@ -58,7 +59,7 @@ const ApplicationContext=defineComponent({
       const applicant=data.applicant, profile=data.profile, auth=data.authorization, terms=data.terms
       const format=(value?:number)=>{
         if(value===undefined||!terms?.currency)return undefined
-        const digits = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: terms.currency }).resolvedOptions().maximumFractionDigits ?? 2
+        const digits = currencyDigits(terms.currency)
         return new Intl.NumberFormat('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 10 ** digits)
       }
       const rate=(value?:number)=>value===undefined?undefined:`${value/100}%`
@@ -79,10 +80,7 @@ const ApplicationContext=defineComponent({
           {label:'结算汇率',value:data.lockCost.rateMicros?String(data.lockCost.rateMicros/1_000_000):'待配置'},
           {label:'汇率生效时间',value:dateText(data.lockCost.effectiveAt)},
         ])}
-        {section('展期记录',[{label:'展期次数',value:String(data.extensions?.length??0)},...(data.extensions??[]).map(item=>({
-          label:`第 ${item.extensionNumber} 次展期`,
-          value:`${dateText(new Date(item.dueUnix*1000).toISOString())} → ${dateText(new Date(item.nextDueUnix*1000).toISOString())} · ${format(item.totalMinor)}`,
-        }))])}
+        {extensionPayments(data.extensions??[])}
       </>
     }
   },
