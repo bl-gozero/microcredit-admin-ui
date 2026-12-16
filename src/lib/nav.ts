@@ -59,7 +59,13 @@ export const navGroups: NavGroup[] = [
     label: '数据统计',
     items: [
       { title: '金额统计', href: '/amount-statistics', icon: Landmark, desc: '最近七天的到期、回收及复贷统计' },
+      { title: '安装统计', href: '/installation-statistics', icon: ReceiptText, desc: '安装、注册及新客放款统计' },
       { title: '还款统计', href: '/repayment-statistics', icon: ReceiptText, desc: '还款、展期与逾期档统计' },
+      { title: '认证统计', href: '/certification-statistics', icon: ReceiptText, desc: '注册用户认证完成情况' },
+      { title: '渠道逾期', href: '/channel-overdue-statistics', icon: ReceiptText, desc: '新客申请、首贷与逾期统计' },
+      { title: '收支统计', href: '/cash-flow', icon: ReceiptText, desc: '实际入账、出账与资金余额' },
+      { title: '申请统计', href: '/application-statistics', icon: ReceiptText, desc: '新客申请与放款结果' },
+      { title: '型号逾期', href: '/model-overdue-statistics', icon: ReceiptText, desc: '按手机型号汇总放款和逾期' },
     ],
   },
   {

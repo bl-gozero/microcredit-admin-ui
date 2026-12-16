@@ -16,6 +16,7 @@ interface Row {
   parentId: number | null
   applicationCode?: string
   pendingApplication?: boolean
+  extensionPayment?: boolean
   amountMinor: number | null
   currency: string
   data: Record<string, unknown>
@@ -35,13 +36,13 @@ type Keys = {
 }[keyof Fixture]
 const empty = <K extends Keys>() => shallowReactive([]) as Fixture[K]
 export const products = shallowReactive<(Fixture['products'][number]&{contractTemplate:string})[]>([]), users = shallowReactive<User[]>([])
-export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'|'status'>&{productId:string;recordId:number;flowVersion:number;status:string})[]>([])
+export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'|'status'>&{productId:string;recordId:number;flowVersion:number;status:string;canAdjustDueTime?:boolean})[]>([])
 export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'status'> & {
   status: string; state: string; reason: string; reviewedAt: string
   photoKinds: Array<'front' | 'back' | 'selfie'>; maskedDocumentNumber: string
 })[]>([]), contracts = empty<'contracts'>(), contractTemplates = empty<'contractTemplates'>()
 export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null;disbursementCode:string})[]>([])
-export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null;repaymentCode:string;repaymentType:string})[]>([])
+export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null;repaymentCode:string;repaymentType:string;transactionType:string})[]>([])
 export const bills = empty<'bills'>()
 export const overdueLoans = shallowReactive<(Fixture['overdueLoans'][number]&{id:string})[]>([]), transactions = empty<'transactions'>(), reconAnomalies = empty<'reconAnomalies'>()
 type MessageRecipient = { id: string; phone: string }
@@ -195,7 +196,7 @@ function adapt(key:string, rows:Row[]) {
         liquidatedDailyRate:number(t?.penaltyDaily)/10**currencyDigits(text(t?.currency,'PKR')),liquidatedCapRate:number(t?.penaltyCap)/10**currencyDigits(text(t?.currency,'PKR')),termDays:number(t?.termDays??7)})
       break
     }
-    case 'applications': mapRows(applications,rows,r=>({userName:r.userPhone??'—',productId:String(r.data.productId??''),flowVersion:number(r.data.flowVersion),
+    case 'applications': mapRows(applications,rows,r=>({userName:r.userPhone??'—',productId:String(r.data.productId??''),flowVersion:number(r.data.flowVersion),canAdjustDueTime:r.canAdjustDueTime,
       status:r.data.flowVersion===2&&r.status==='submitted'?'待审核':r.data.flowVersion===2&&r.status==='authorized'?'待放款':status(r.status),
       product:r.data.productId ? r.data.productId+'-'+text(raw.get('products')?.find(product=>product.id===r.data.productId)?.title,text(r.data.productName)) : '—',amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',
       appliedAt:date(r.createdAt),device:loanDevice(r.data),assessedLimit:major(r.data.assessedLimitMinor)}));break
@@ -215,11 +216,14 @@ function adapt(key:string, rows:Row[]) {
       status:r.status==='succeeded'?'放款成功':r.status==='failed'?'放款失败':r.status==='queued'?'待放款':status(r.status),channel:text(r.data.channel,'模拟渠道')}));break
     case 'repayments':mapRows(repayments,rows,r=>{
       const completed=r.status==='succeeded'
-      const early=completed&&parseAPITime(r.updatedAt)/1000<number(r.data.dueUnix)
-      return {applicationId:r.parentId,loanId:applicationCode(r),repaymentCode:r.pendingApplication?'—':r.code||'—',due:major(r.amountMinor),paid:completed?major(r.amountMinor):0,
-        paidAt:completed?date(r.updatedAt):'—',method:text(r.data.channel,'模拟渠道'),txId:text(r.data.transactionId),
+      const extension=r.extensionPayment===true
+      const early=!extension&&completed&&parseAPITime(r.updatedAt)/1000<number(r.data.dueUnix)
+      const amount=number(r.amountMinor)/10**currencyDigits(r.currency||'PKR')
+      return {applicationId:r.parentId,loanId:applicationCode(r),repaymentCode:r.pendingApplication?'—':r.code||'—',
+        transactionType:extension?'展期支付':'还款',due:amount,paid:completed?amount:0,
+        paidAt:completed?date(r.updatedAt):'—',method:text(r.data.channel,extension?'模拟支付':'模拟渠道'),txId:text(r.data.transactionId,'—'),
         status:completed?'已还款':r.status==='failed'?'还款失败':r.status==='queued'?'待还款':status(r.status),
-        early,repaymentType:completed?(early?'提前还款':'正常还款'):'—'}
+        early,repaymentType:extension?'展期支付':completed?(early?'提前还款':'正常还款'):'—'}
     });break
     case 'bills':mapRows(bills,rows,r=>{
       const period=number(r.data.installmentNumber)||1
@@ -422,7 +426,7 @@ export async function loadPageData(path:string) {
     }
     try {
       const filters: Record<string,string> = id && page==='users' && userScopedResources.includes(key) ? { userId: id } : {}
-      const rows=await loadAll<Row>('demo/'+key, filters)
+      const rows=await loadResourceRows(key,filters)
       if(current())raw.set(key,rows)
     } catch(error){if(current())raw.set(key,[]);throw error}
   }))
@@ -480,8 +484,16 @@ export async function saveProductProfile(id:number,profile:object) {
   raw.set('products',rows)
   adapt('products',rows)
 }
+async function loadResourceRows(key:string, filters:Record<string,string>={}) {
+  const records=loadAll<Row>('demo/'+key,filters)
+  if(key!=='repayments')return records
+  const [repayments,extensions]=await Promise.all([records,loadAll<Row>('demo/repayments/extensions')])
+  return [...repayments,...extensions.map(row=>({...row,extensionPayment:true}))]
+    .sort((a,b)=>parseAPITime(b.createdAt)-parseAPITime(a.createdAt))
+}
+
 export async function reloadResource(key:string) {
-  const rows=await loadAll<Row>('demo/'+key)
+  const rows=await loadResourceRows(key)
   raw.set(key,rows)
   adapt(key,rows)
   if(key==='permissions')adapt('roles',raw.get('roles')??[])

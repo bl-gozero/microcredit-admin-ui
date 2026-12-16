@@ -1,5 +1,6 @@
 import { extensionPayments, type ExtensionPayment } from './extension-payments'
 import { formatAdminTime } from '@/lib/admin-time'
+import { AdjustBillDueTime } from './adjust-bill-due-time'
 import { defineComponent, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
@@ -194,7 +195,7 @@ const columns: Column<A>[] = [
   { key: 'term', header: '期限' },
   { key: 'appliedAt', header: '申请时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.appliedAt}</span> },
   { key: 'status', header: '申请状态', render: (r) => <StatusBadge status={r.status} /> },
-  { key: 'actions', header: '操作', className: 'text-right', render: (r) => <DetailSheet row={r} /> },
+  { key: 'actions', header: '操作', className: 'text-right', render: (r) => <div class="flex flex-wrap items-center justify-end gap-2"><DetailSheet row={r} />{r.canAdjustDueTime ? <AdjustBillDueTime applicationId={r.recordId} onSaved={()=>refreshAfterWrite('applications')} /> : null}</div> },
 ]
 
 export const ApplicationsModule = defineComponent({

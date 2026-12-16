@@ -253,6 +253,19 @@
   scrollbar-color: #aab6c6 transparent;
 }
 
+.statistics-table-scroll {
+  contain: inline-size;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: auto;
+  scrollbar-color: var(--muted-foreground) var(--muted);
+}
+
+.statistics-table-scroll > table {
+  width: max-content;
+  min-width: 100%;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .page-scroll {
     transition: scrollbar-color 160ms ease;
