@@ -25,17 +25,13 @@ function newStep(status:string) {
 type LoanContext = {
   terms?:{currency?:string;interestBps?:number;serviceBps?:number;auditBps?:number}
   principalMinor?:number; interestMinor?:number; serviceMinor?:number; auditMinor?:number; netMinor?:number
-  flowVersion?:number
-  applicant?:{phone:string;country:string;realName:string;verificationStatus:string;documentType:string;verifiedAt:string;payout?:{institution:string;type:string;last4:string}}
-  profile?:{employment:string;monthlyIncomeMinor:number;monthlyDebtMinor:number}
+  applicant?:{payout?:{institution:string;last4:string}}
+  payoutNumber?:string
   authorization?:{method:string;result:string;at:string}
   lockCost?:{usdMinor:number;pkrMinor?:number;rateMicros:number;effectiveAt?:string}
   extensions?:ExtensionPayment[]
 }
 const dateText=(value?:string)=>value?formatAdminTime(value):'未记录'
-const jobs:Record<string,string>={employed:'受雇','self-employed':'自雇',student:'学生',other:'其他'}
-const documentNames:Record<string,string>={passport:'护照','identity-card':'身份证','residence-permit':'居留证'}
-const kycLabels:Record<string,string>={verified:'已认证',unverified:'未认证',pending:'待审核',reviewing:'人工复核',rejected:'审核失败',resubmit_required:'待重新提交'}
 
 const ApplicationContext=defineComponent({
   props:{id:{type:Number,required:true}},
@@ -57,7 +53,7 @@ const ApplicationContext=defineComponent({
       if(error.value)return <p role="alert">{error.value} <Button variant="link" onClick={load}>重试</Button></p>
       const data=details.value
       if(!data)return null
-      const applicant=data.applicant, profile=data.profile, auth=data.authorization, terms=data.terms
+      const payout=data.applicant?.payout, auth=data.authorization, terms=data.terms
       const format=(value?:number)=>{
         if(value===undefined||!terms?.currency)return undefined
         const digits = currencyDigits(terms.currency)
@@ -65,21 +61,19 @@ const ApplicationContext=defineComponent({
       }
       const rate=(value?:number)=>value===undefined?undefined:`${value/100}%`
       return <>
-        {section(data.flowVersion===2?'用户基本信息（申请时）':'用户基本信息（当前资料）',[{label:'手机号',value:applicant?.phone},{label:'国家或地区',value:applicant?.country}])}
-        {section('身份认证',[{label:'真实姓名',value:applicant?.realName},{label:'认证状态',value:kycLabels[applicant?.verificationStatus??'']},{label:'证件类型',value:documentNames[applicant?.documentType??'']},{label:'审核通过时间',value:dateText(applicant?.verifiedAt)}])}
-        {section('工作与收入',[{label:'工作情况',value:jobs[profile?.employment??'']},{label:'月收入',value:format(profile?.monthlyIncomeMinor)}])}
-        {section('财务与收款账户',[{label:'每月现有还款',value:format(profile?.monthlyDebtMinor)},{label:'收款机构',value:applicant?.payout?.institution},{label:'账户类型',value:applicant?.payout?.type},{label:'尾号',value:applicant?.payout?.last4}])}
+        {section('收款账户',[{label:'收款机构',value:payout?.institution},{label:'收款账号',value:data.payoutNumber || (payout?.last4 ? `•••• ${payout.last4}（仅记录尾号）` : undefined)}])}
         {section('贷款试算',[{label:'借款利率',value:rate(terms?.interestBps)},{label:'利息',value:format(data.interestMinor)},
           {label:'手续费率',value:rate(terms?.serviceBps)},{label:'手续费',value:format(data.serviceMinor)},
           {label:'审计费率',value:rate(terms?.auditBps)},{label:'审计费',value:format(data.auditMinor)},
           {label:'综合借款成本',value:data.interestMinor===undefined?undefined:format(data.interestMinor+(data.serviceMinor??0)+(data.auditMinor??0))},
           {label:'实际到账',value:format(data.netMinor)},{label:'到期应还',value:format(data.principalMinor)}])}
-        {section('用户授权记录',[{label:'方式',value:auth?.method},{label:'结果',value:auth?.result},{label:'授权时间',value:dateText(auth?.at)}])}
-        {data.lockCost && section('平台锁机成本',[
-          {label:'原始费用',value:`USD ${(data.lockCost.usdMinor/100).toFixed(2)}`},
+        {section('锁机信息',[
+          {label:'锁机结果',value:auth?.result==='已授权'?'已锁机':auth?.result},
+          {label:'锁机时间',value:dateText(auth?.at)},
+          ...(data.lockCost ? [{label:'原始费用',value:`USD ${(data.lockCost.usdMinor/100).toFixed(2)}`},
           {label:'折算费用',value:data.lockCost.pkrMinor===undefined?'待折算':`Rs ${(data.lockCost.pkrMinor/100).toFixed(2)}`},
           {label:'结算汇率',value:data.lockCost.rateMicros?String(data.lockCost.rateMicros/1_000_000):'待配置'},
-          {label:'汇率生效时间',value:dateText(data.lockCost.effectiveAt)},
+          {label:'汇率生效时间',value:dateText(data.lockCost.effectiveAt)}] : []),
         ])}
         {extensionPayments(data.extensions??[])}
       </>

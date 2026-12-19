@@ -18,14 +18,10 @@ import { money } from '@/lib/format'
 type CreditIncrease = { applicationCode: string; beforeMinor: number; afterMinor: number; increaseMinor: number; createdAt: string }
 
 type Fields = Record<string, string | number | boolean | undefined>
-type VerificationProfile = { personal?: Fields; work?: Fields; emergency?: Fields; document?: Fields; wallets?: {institution:string;last4:string;default:boolean}[] }
+type VerificationProfile = { personal?: Fields; emergency?: Fields; wallets?: {institution:string;last4:string;default:boolean}[] }
 
 const profileGroups = [
-  ['个人基本信息', 'personal', { realName: '证件姓名', birthDate: '出生日期', nationality: '国籍', residence: '居住国家', address: '居住地址' }],
-  ['证件信息', 'document', { type: '证件类型', maskedNumber: '脱敏证件号' }],
-  ['工作与财务信息', 'work', { employment: '工作状态', occupation: '职业', tenure: '工作年限', company: '公司名称',
-    monthlyIncomeMinor: '月收入', monthlyExpenseMinor: '月支出', monthlyDebtMinor: '现有负债', source: '还款来源' }],
-  ['紧急联系人', 'emergency', { name: '姓名', phone: '脱敏手机号' }],
+  ['个人基本信息', 'personal', { realName: '证件姓名', age: '年龄', gender: '性别', maritalStatus: '婚配状态', children: '子女个数', email: '邮箱' }],
 ] as const
 
 const UserLedgerMode = defineComponent({
@@ -76,7 +72,8 @@ function profileValue(key: string, value: Fields[string], fields: Fields) {
     const digits = currencyDigits(currency)
     return new Intl.NumberFormat('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 10 ** digits)
   }
-  if ((key === 'nationality' || key === 'residence') && typeof value === 'string') return countryLabel(value)
+  if (key === 'gender' && typeof value === 'string') return ({male:'男',female:'女',other:'其他'} as Record<string,string>)[value] ?? '—'
+  if (key === 'maritalStatus' && typeof value === 'string') return ({married:'已婚配',unmarried:'未婚配'} as Record<string,string>)[value] ?? '—'
   if (key === 'type' && value === 'identity-card') return '身份证'
   return value ?? '—'
 }
@@ -235,7 +232,6 @@ const UserDetailPage = defineComponent({
                       { label: '证件类型', value: verification?.docType ?? '—' },
                       { label: '提交时间', value: verification?.submittedAt ?? '—' },
 
-                      { label: '脱敏证件号', value: verification?.maskedDocumentNumber || '—' },
                       { label: '审核人员', value: verification?.reviewer ?? '—' },
                       { label: '审核原因', value: verification?.reason || '—' },
                     ]}
@@ -262,6 +258,13 @@ const UserDetailPage = defineComponent({
                         <div class="font-mono text-sm tabular-nums text-muted-foreground">*******{wallet.last4}</div>
                       </li>)}
                     </ul> : <p class="text-sm text-muted-foreground">未绑定钱包</p>}
+                  </section>}
+                  {profile.value && <section class="space-y-2">
+                    <h3 class="text-sm font-semibold">紧急联系人</h3>
+                    <InfoGrid cols={2} items={[
+                      {label:'联系人 1', value:[profile.value.emergency?.name, profile.value.emergency?.phone].filter(Boolean).join(' - ') || '未填写'},
+                      {label:'联系人 2', value:[profile.value.emergency?.secondName, profile.value.emergency?.secondPhone].filter(Boolean).join(' - ') || '未填写'},
+                    ]} />
                   </section>}
                   {profile.value && profileGroups.map(([title, group, labels]) => {
                     const fields = profile.value?.[group]

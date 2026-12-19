@@ -276,7 +276,7 @@ export const SupportChat = defineComponent({
                 class={['flex w-full min-w-0 items-start justify-between gap-2 rounded-lg border border-transparent p-3 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary',selected.value===item.id?'border-primary/25 bg-primary/10':'']}
                 onClick={()=>void select(item.id)}>
                 <span class="grid min-w-0 gap-1.5">
-                  <span class="font-medium">会话 #{item.id} · 用户 {item.userId}</span>
+                  <span class="font-medium">会话 #{item.id} · {item.userId<0 ? '游客' : '用户 '+item.userId}</span>
                   <span class="flex flex-wrap items-center gap-1.5"><ChatStatus status={item.status} />{item.applicationCode&&<span class="min-w-0 break-all text-xs text-muted-foreground">{item.applicationCode}</span>}</span>
                 </span>
                 {item.unread>0&&<span class="min-w-5 shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-center text-xs leading-4 text-primary-foreground" aria-label={item.unread+' 条未读'}>{item.unread>99?'99+':item.unread}</span>}
@@ -290,7 +290,7 @@ export const SupportChat = defineComponent({
                 <div class="grid min-w-0 gap-2 text-sm">
                   <div class="flex flex-wrap items-center gap-2"><strong>会话 #{chat.id}</strong><ChatStatus status={chat.status} /></div>
                   <div class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs">
-                    {canViewPage('/users')&&<RouterLink class="text-primary hover:underline" to={'/users/'+chat.userId}>用户详情</RouterLink>}
+                    {chat.userId>0&&canViewPage('/users')&&<RouterLink class="text-primary hover:underline" to={'/users/'+chat.userId}>用户详情</RouterLink>}
                     {chat.applicationCode&&canViewPage('/applications')&&<RouterLink class="break-all text-primary hover:underline" to={{path:'/applications',query:{search:chat.applicationCode}}}>订单 {chat.applicationCode}</RouterLink>}
                   </div>
                 </div>

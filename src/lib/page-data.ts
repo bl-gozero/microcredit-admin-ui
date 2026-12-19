@@ -39,7 +39,7 @@ export const products = shallowReactive<(Fixture['products'][number]&{contractTe
 export const applications = shallowReactive<(Omit<Fixture['applications'][number],'result'|'status'>&{productId:string;recordId:number;flowVersion:number;status:string;canAdjustDueTime?:boolean})[]>([])
 export const verifications = shallowReactive<(Omit<Fixture['verifications'][number],'status'> & {
   status: string; state: string; reason: string; reviewedAt: string
-  photoKinds: Array<'front' | 'back' | 'selfie'>; maskedDocumentNumber: string
+  photoKinds: Array<'front' | 'back' | 'selfie'>
 })[]>([]), contracts = empty<'contracts'>(), contractTemplates = empty<'contractTemplates'>()
 export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null;disbursementCode:string})[]>([])
 export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null;repaymentCode:string;repaymentType:string;transactionType:string})[]>([])
@@ -203,7 +203,6 @@ function adapt(key:string, rows:Row[]) {
     case 'verification': mapRows(verifications,rows,r=>({id:String(r.id),userName:text(r.data.realName),docType:({passport:'护照','identity-card':'身份证','residence-permit':'居留证'} as Record<string,string>)[text(r.data.documentType)]??text(r.data.documentType),
       submittedAt:date(r.createdAt),reviewer:text(r.data.reviewer),docExpiry:text(r.data.docExpiry),
       photoKinds:(['front','back','selfie'] as const).filter(kind=>Number((r.data.photoIds as Record<string, unknown> | undefined)?.[kind])>0),
-      maskedDocumentNumber:text(r.data.maskedDocumentNumber),
       matchResult:text(r.data.matchResult,'未检测'),state:r.status,reason:text(r.data.reason),reviewedAt:date(typeof r.data.reviewedAt==='string'?r.data.reviewedAt:null),
       status:({verified:'审核通过',rejected:'审核失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[r.status]??status(r.status)}));break
     case 'contracts': mapRows(contracts,rows,r=>({id:String(r.id),applicationId:applicationCode(r),amount:principal(r),term:String(r.data.days??r.data.termDays??7)+'天',rate:number(terms(r).interestBps)/100,

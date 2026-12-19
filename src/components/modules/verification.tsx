@@ -2,31 +2,28 @@ import { defineComponent } from 'vue'
 import { VerificationPhotos } from './verification-photos'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { DataTable, type Column } from '@/components/admin/data-table'
-import { ActionDialog } from '@/components/admin/action-dialog'
 import { InfoGrid, Notice, StatusBadge } from '@/components/admin/shared'
-import { mutateRow, refreshAfterWrite, verifications } from '@/lib/page-data'
+import { verifications } from '@/lib/page-data'
 
 type V = (typeof verifications)[number]
 
-const canReview = (row: V) => ['pending','reviewing'].includes(row.state)
-const hasCompleteIdentity = (row: V) => row.docType === '身份证' && row.photoKinds.length === 3
 const isAbnormal = (row: V) => row.state==='reviewing' || row.matchResult==='不一致'
 
 const ReviewSheet = defineComponent({
   name: "ReviewSheet",
   inheritAttrs: false,
   setup(_, { attrs }) {
-    function render({ row, onChange }: { row: V; onChange: (status: string, reason:string) => Promise<void> }) {
+    function render({ row }: { row: V }) {
       return (
         <Sheet>
-          <SheetTrigger render={<Button variant="link" size="sm" class="h-auto p-0" />}>{canReview(row)?'审核':'查看'}</SheetTrigger>
+          <SheetTrigger render={<Button variant="link" size="sm" class="h-auto p-0" />}>查看</SheetTrigger>
           <SheetContent class="w-full overflow-y-auto sm:max-w-lg">
             <SheetHeader>
-              <SheetTitle>认证审核 · {row.userName}</SheetTitle>
+              <SheetTitle>认证详情 · {row.userName}</SheetTitle>
               <SheetDescription>
-                认证编号 {row.id} · 待审核可直接处理或转人工复核，退回或拒绝后用户可重新提交。
+                认证编号 {row.id}
               </SheetDescription>
             </SheetHeader>
             <div class="flex flex-col gap-4 px-4">
@@ -34,7 +31,6 @@ const ReviewSheet = defineComponent({
               <InfoGrid
                 items={[
                   { label: '证件类型', value: row.docType },
-                  ...(row.photoKinds.length ? [{ label: '证件号码', value: row.maskedDocumentNumber }] : []),
                   { label: '证件有效期至', value: row.docExpiry },
                   { label: '信息比对结果', value: <StatusBadge status={row.matchResult} /> },
                   { label: '当前状态', value: <StatusBadge status={row.status} /> },
@@ -44,14 +40,7 @@ const ReviewSheet = defineComponent({
                   { label: '审核原因', value: row.reason },
                 ]}
               />
-              {canReview(row) && !hasCompleteIdentity(row) && <Notice>通过审核需要身份证正面、背面和手持照，请退回后重新提交。</Notice>}
             </div>
-            {canReview(row) && <SheetFooter class="flex-row flex-wrap justify-end">
-              {row.state==='pending' && <ActionDialog trigger={<Button variant="outline">转人工复核</Button>} title="转人工复核"  onConfirm={(reason:string) => onChange('review',reason)} />}
-              <ActionDialog trigger={<Button variant="outline">要求重新提交</Button>} title="要求用户重新提交" requireReason reasonLabel="重新提交原因" onConfirm={(reason:string) => onChange('resubmit',reason)} />
-              <ActionDialog trigger={<Button variant="destructive">拒绝</Button>} title="拒绝认证" requireReason reasonLabel="拒绝原因" destructive confirmLabel="确认拒绝" onConfirm={(reason:string) => onChange('reject',reason)} />
-              {hasCompleteIdentity(row) && <ActionDialog trigger={<Button>审核通过</Button>} title="确认审核通过" description="正常账号审核通过后可发起贷款申请。"  onConfirm={(reason:string) => onChange('approve',reason)} />}
-            </SheetFooter>}
           </SheetContent>
         </Sheet>
       )
@@ -66,10 +55,6 @@ export const VerificationModule = defineComponent({
   setup() {
     return () => {
       const rows = verifications
-      const update = async (row:V,action:string,reason:string) => {
-        await mutateRow('verification',row.id,'POST','/actions',{action,reason:reason.trim(),expectedStatus:row.state})
-        await refreshAfterWrite('verification')
-      }
 
       const columns: Column<V>[] = [
         { key: 'id', header: '认证编号', render: (r) => <span class="font-mono text-xs">{r.id}</span> },
@@ -80,22 +65,17 @@ export const VerificationModule = defineComponent({
         { key: 'submittedAt', header: '提交时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.submittedAt}</span> },
         { key: 'status', header: '审核状态', render: (r) => <StatusBadge status={r.status} /> },
         { key: 'reviewer', header: '审核人员' },
-        { key: 'actions', header: '操作', className: 'text-right', render: (r) => <ReviewSheet row={r} onChange={(action:string,reason:string) => update(r,action,reason)} /> },
+        { key: 'actions', header: '操作', className: 'text-right', render: (r) => <ReviewSheet row={r} /> },
       ]
 
-      const pending = rows.filter(canReview)
       const abnormal = rows.filter(isAbnormal)
 
       return (
-        <Tabs defaultValue="review">
+        <Tabs defaultValue="records">
           <TabsList>
-            <TabsTrigger value="review">认证审核（{pending.length}）</TabsTrigger>
             <TabsTrigger value="records">认证记录</TabsTrigger>
-            <TabsTrigger value="abnormal">异常处理（{abnormal.length}）</TabsTrigger>
+            <TabsTrigger value="abnormal">异常记录（{abnormal.length}）</TabsTrigger>
           </TabsList>
-          <TabsContent value="review">
-            <DataTable userSearchResource="verification" columns={columns} data={pending} rowKey="id" exportName="待审核认证" searchKeys={['id', 'userId', 'userName']} searchPlaceholder="认证编号 / 用户编号 / 姓名" />
-          </TabsContent>
           <TabsContent value="records">
             <DataTable userSearchResource="verification"
               columns={columns}
