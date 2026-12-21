@@ -11,7 +11,7 @@ type Row = {
   personal:number
 }
 type Result = { from:string; to:string; days:Row[]; total:Row }
-const headers = ['日期','注册人数','钱包认证人数','钱包认证比例','照片上传人数','照片上传比例','基本信息填写人数','基本信息填写比例']
+const headers = ['日期','注册人数','卡包绑定人数','卡包绑定比例','照片上传人数','照片上传比例','基本信息填写人数','基本信息填写比例']
 const percent = new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:2})
 
 function cells(row:Row) {
