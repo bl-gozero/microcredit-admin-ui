@@ -12,19 +12,19 @@ const kinds = [['','全部'],['returning','老客'],['new','新客'],['2','2 轮
 const horizons = [1,3,7,15,30]
 const headers = [
   ['账单日期'],['到期件数'],['已还单量'],['提前还款单量'],['提前还款率','提前还款单量 ÷ 到期件数'],
-  ['首逾率','（到期件数 − 到期时及之前已完成件数）÷ 到期件数'],['逾期率','已还单量 ÷ 到期件数'],
+  ['首逾率','（到期件数 − 到期时及之前已完成件数）÷ 到期件数'],['逾期率','未还订单数 ÷ 到期件数'],
   ['正常还款单量'],['展期单量'],['展期率','展期单量 ÷ 到期件数'],
   ['逾期已还'],['逾期中'],['坏账','未处理且逾期超过 30 天的订单数 ÷ 到期件数'],
-  ...horizons.flatMap(days=>[[`D${days}`],[`D${days}逾期率`,`（正常还款单量 + 截至 D${days} 的累计单量）÷ 到期件数`]]),
+  ...horizons.flatMap(days=>[[`D${days}`],[`D${days}逾期率`,`1 −（正常还款单量 + 截至 D${days} 的累计单量）÷ 到期件数`]]),
 ]
 const percent = new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:2})
 function cells(row:Row) {
   const ratio=(count:number)=>row.orders ? percent.format(count/row.orders) : '—'
   let cumulative=row.onTime
-  return [row.date,row.orders,row.paid,row.early,ratio(row.early),ratio(row.orders-row.onTime),ratio(row.paid),row.onTime,
+  return [row.date,row.orders,row.paid,row.early,ratio(row.early),ratio(row.orders-row.onTime),ratio(row.orders-row.paid),row.onTime,
     row.extended,ratio(row.extended),row.latePaid,row.lateOpen,ratio(row.badDebt),...row.buckets.flatMap(count=>{
       cumulative+=count
-      return [count,ratio(cumulative)]
+      return [count,ratio(row.orders-cumulative)]
     })]
 }
 
