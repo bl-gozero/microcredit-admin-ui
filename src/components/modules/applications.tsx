@@ -61,7 +61,13 @@ const ApplicationContext=defineComponent({
       }
       const rate=(value?:number)=>value===undefined?undefined:`${value/100}%`
       return <>
-        {section('收款账户',[{label:'收款机构',value:payout?.institution},{label:'收款账号',value:data.payoutNumber || (payout?.last4 ? `•••• ${payout.last4}（仅记录尾号）` : undefined)}])}
+        <section class="flex flex-col gap-2">
+          <h3 class="text-sm font-semibold">收款账户</h3>
+          <InfoGrid items={[
+            {label:'收款机构', value:payout?.institution || '未记录'},
+            {label:'收款账号', value:data.payoutNumber || (payout?.last4 ? `•••• ${payout.last4}` : '未记录')},
+          ]} />
+        </section>
         {section('贷款试算',[{label:'借款利率',value:rate(terms?.interestBps)},{label:'利息',value:format(data.interestMinor)},
           {label:'手续费率',value:rate(terms?.serviceBps)},{label:'手续费',value:format(data.serviceMinor)},
           {label:'审计费率',value:rate(terms?.auditBps)},{label:'审计费',value:format(data.auditMinor)},

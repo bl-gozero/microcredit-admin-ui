@@ -33,6 +33,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { title: '用户管理', href: '/users', icon: Users, desc: '用户列表、用户详情、账户状态' },
       { title: '身份认证', href: '/verification', icon: IdCard, desc: '认证审核、认证记录、异常处理' },
+      { title: '黑名单管理', href: '/overdue-blacklist', icon: ShieldAlert, desc: '逾期申请及结清状态' },
     ],
   },
   {

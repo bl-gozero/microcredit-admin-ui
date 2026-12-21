@@ -18,7 +18,8 @@ import { money } from '@/lib/format'
 type CreditIncrease = { applicationCode: string; beforeMinor: number; afterMinor: number; increaseMinor: number; createdAt: string }
 
 type Fields = Record<string, string | number | boolean | undefined>
-type VerificationProfile = { personal?: Fields; emergency?: Fields; wallets?: {institution:string;last4:string;default:boolean}[] }
+type ReceivingAccount = {institution:string;last4:string;default:boolean;revision:string;number?:string}
+type VerificationProfile = { personal?: Fields; emergency?: Fields; wallets?: ReceivingAccount[]; bankCard?: ReceivingAccount }
 
 const profileGroups = [
   ['个人基本信息', 'personal', { realName: '证件姓名', age: '年龄', gender: '性别', maritalStatus: '婚配状态', children: '子女个数', email: '邮箱' }],
@@ -249,15 +250,15 @@ const UserDetailPage = defineComponent({
                   {profileError.value && <div class="flex items-center gap-2"><p role="alert">{profileError.value}</p><Button size="sm" variant="outline" onClick={loadProfile}>重试</Button></div>}
                   {profile.value && <section class="space-y-2">
                     <h3 class="text-sm font-semibold">钱包账户</h3>
-                    {profile.value.wallets?.length ? <ul class="grid gap-3 sm:grid-cols-2">
-                      {profile.value.wallets.map(wallet=><li key={wallet.institution} class="space-y-2 rounded-lg border bg-muted/30 p-4">
+                    {(profile.value.wallets?.length || profile.value.bankCard) ? <ul class="grid gap-3 sm:grid-cols-2">
+                      {[...(profile.value.wallets ?? []).map(account=>({account, kind:'电子钱包'})), ...(profile.value.bankCard ? [{account:profile.value.bankCard, kind:'银行卡'}] : [])].map(({account, kind}, index)=><li key={String(route.params.id) + '/' + (account.revision || index)} class="space-y-2 rounded-lg border bg-muted/30 p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                          <span class="text-sm font-semibold">{wallet.institution}</span>
-                          {wallet.default && <span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">默认收款</span>}
+                          <span class="text-sm font-semibold">{account.institution} <span class="text-xs font-normal text-muted-foreground">{kind}</span></span>
+                          {account.default && <span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">默认收款</span>}
                         </div>
-                        <div class="font-mono text-sm tabular-nums text-muted-foreground">*******{wallet.last4}</div>
+                        <span>{account.number || (account.last4 ? `•••• ${account.last4}` : '—')}</span>
                       </li>)}
-                    </ul> : <p class="text-sm text-muted-foreground">未绑定钱包</p>}
+                    </ul> : <p class="text-sm text-muted-foreground">未绑定收款账户</p>}
                   </section>}
                   {profile.value && <section class="space-y-2">
                     <h3 class="text-sm font-semibold">紧急联系人</h3>

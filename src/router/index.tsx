@@ -37,6 +37,7 @@ const router = createRouter({
     { path: '/users', component: () => import('@/views/UsersView') },
     { path: '/users/:id', component: () => import('@/views/UserDetailView') },
     { path: '/verification', component: () => import('@/views/VerificationView') },
+    { path: '/overdue-blacklist', component: () => import('@/views/OverdueBlacklistView') },
     { path: '/:pathMatch(.*)*', component: () => <p role="alert">页面不存在</p> },
   ],
 })
