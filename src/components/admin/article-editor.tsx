@@ -22,12 +22,19 @@ export type ArticleBlock = {
   items?: ArticleRun[][]
   start?: number
   url?: string
-  mediaId?: number
+  imagePath?: string
   alt?: string
 }
 
-const adminMediaURL = (id: number) => apiURL('admin/articles/media/' + id)
-const imageSource = (block: ArticleBlock) => block.mediaId ? adminMediaURL(block.mediaId) : block.url
+const adminImageURL = (path: string) => apiURL('admin/articles/images/' + path.slice('article/'.length))
+const imageSource = (block: ArticleBlock) => block.imagePath ? adminImageURL(block.imagePath) : block.url
+
+function articleImagePath(source: string) {
+  const match = /\/api\/admin\/articles\/images\/([1-9]\d*)$/.exec(source)
+  if (!match) return undefined
+  const path = 'article/' + match[1]
+  return new URL(source, window.location.origin).href === new URL(adminImageURL(path), window.location.origin).href ? path : undefined
+}
 const blockRuns = (block: ArticleBlock): ArticleRun[] => block.runs ?? [{ text: block.text ?? '', bold: block.type === 'bold' }]
 const listItems = (block: ArticleBlock): ArticleRun[][] => block.items ?? (block.text ?? '').split('\n').filter(line => line.trim()).map(text => [{ text }])
 const imageLimit = 5 * 1024 * 1024
@@ -47,17 +54,6 @@ type ArticleElement = {
 
 function isText(node: ArticleRun | ArticleElement): node is ArticleRun {
   return 'text' in node
-}
-
-function mediaId(source: string) {
-  try {
-    const url = new URL(source, window.location.origin)
-    if (url.origin !== window.location.origin || url.search || url.hash) return undefined
-    const id = Number(/^\/api\/admin\/articles\/media\/([1-9]\d*)$/.exec(url.pathname)?.[1])
-    return Number.isSafeInteger(id) ? id : undefined
-  } catch {
-    return undefined
-  }
 }
 
 function isHTTPS(source: string) {
@@ -127,9 +123,9 @@ function articleBlocks(document: SlateDescendant[]): ArticleBlock[] {
   let listGroup: number | undefined
   function addImage(node: ArticleElement) {
     const src = node.src ?? ''
-    const id = mediaId(src)
-    if (id || isHTTPS(src)) {
-      blocks.push({ type: 'image', ...(id ? { mediaId: id } : { url: src }), ...(node.alt && { alt: node.alt }) })
+    const path = articleImagePath(src)
+    if (path || isHTTPS(src)) {
+      blocks.push({ type: 'image', ...(path ? { imagePath: path } : { url: src }), ...(node.alt && { alt: node.alt }) })
     }
   }
   function addNode(node: ArticleRun | ArticleElement) {
@@ -174,7 +170,7 @@ function articleBlocks(document: SlateDescendant[]): ArticleBlock[] {
 }
 
 function imageWarning(src: string, alt: string, href: string) {
-  if (!mediaId(src) && !isHTTPS(src)) return '请输入有效的 HTTPS 图片地址'
+  if (!articleImagePath(src) && !isHTTPS(src)) return '请输入有效的 HTTPS 图片地址'
   if (Array.from(alt || '').length > 160) return '图片说明不能超过 160 字'
   if (href) return '正文图片链接只需填写图片地址'
   return true
@@ -268,12 +264,12 @@ export const ArticleEditor = defineComponent({
       emit('uploading', true)
       syncDisabled()
       try {
-        const { id } = await apiData<{ id: number }>('articles/media', 'POST', file)
+        const { imagePath } = await apiData<{ imagePath: string }>('articles/images', 'POST', file)
         if (!editor.isDestroyed) {
           editor.enable()
           if (position?.current) editor.select(position.current)
           else editor.restoreSelection()
-          insert(adminMediaURL(id), '', '')
+          insert(adminImageURL(imagePath), '', '')
         }
       } catch (failure) {
         const current = position?.current ?? undefined

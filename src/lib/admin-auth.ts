@@ -88,12 +88,18 @@ export function checkAdminSession() {
 }
 
 export async function loadVerificationPhoto(id: string, kind: string) {
-  const send = () => fetch(apiURL('admin/demo/verification/' + encodeURIComponent(id) + '/photos/' + encodeURIComponent(kind)),
+  const send = () => fetch(apiURL('admin/demo/verification/' + encodeURIComponent(id) + '/photos/' + encodeURIComponent(kind) + '?direct=1'),
     { credentials: 'include', cache: 'no-store' })
   let result = await send()
   if (result.status === 401 && await checkAdminSession()) result = await send()
   if (result.status === 403) throw new Error('没有查看证件照片的权限')
   if (result.status === 404) throw new Error('该照片当前不可用')
+  if (result.ok && result.headers.get('Content-Type')?.includes('application/json')) {
+    const { url } = await result.json()
+    if (typeof url === 'string' && url.startsWith('https://')) return url
+    result = await fetch(apiURL('admin/demo/verification/' + encodeURIComponent(id) + '/photos/' + encodeURIComponent(kind)),
+      { credentials: 'include', cache: 'no-store' })
+  }
   if (!result.ok || !result.headers.get('Content-Type')?.startsWith('image/')) throw new Error('照片加载失败')
   return result.blob()
 }

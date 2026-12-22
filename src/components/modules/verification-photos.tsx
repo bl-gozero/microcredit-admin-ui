@@ -22,7 +22,7 @@ export const VerificationPhotos = defineComponent({
       generation++
       for (const [kind] of slots) {
         const url = photos[kind]?.url
-        if (url) URL.revokeObjectURL(url)
+        if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
         delete photos[kind]
       }
     }
@@ -31,7 +31,7 @@ export const VerificationPhotos = defineComponent({
       photos[kind] = {}
       try {
         const file = await loadVerificationPhoto(props.id, kind)
-        if (current === generation) photos[kind] = { url: URL.createObjectURL(file) }
+        if (current === generation) photos[kind] = { url: typeof file === 'string' ? file : URL.createObjectURL(file) }
       } catch (error) {
         if (current === generation) photos[kind] = { error: error instanceof Error ? error.message : '照片加载失败' }
       }
@@ -51,14 +51,14 @@ export const VerificationPhotos = defineComponent({
               ? <Dialog open={preview.value === kind} onOpenChange={(open: boolean) => { preview.value = open ? kind : null }}>
                   <DialogTrigger render={<button type="button" class="block w-full cursor-zoom-in rounded-md border bg-muted/30 focus-visible:ring-2"
                     aria-label={`放大查看${title}`} />}>
-                    <img src={photo.url} alt={title} class="aspect-[4/3] w-full rounded-md object-contain" />
+                    <img src={photo.url} referrerpolicy="no-referrer" alt={title} class="aspect-[4/3] w-full rounded-md object-contain" />
                   </DialogTrigger>
                   <DialogContent class="z-[60] max-w-4xl">
                     <DialogHeader>
                       <DialogTitle>{title}</DialogTitle>
                       <DialogDescription><span class="sr-only">证件照片预览</span></DialogDescription>
                     </DialogHeader>
-                    <img src={photo.url} alt={title} class="mx-auto max-h-[72dvh] w-full object-contain" />
+                    <img src={photo.url} referrerpolicy="no-referrer" alt={title} class="mx-auto max-h-[72dvh] w-full object-contain" />
                   </DialogContent>
                 </Dialog>
               : <div class="flex min-h-27 flex-col items-center justify-center gap-2 rounded-md border border-dashed p-2 text-center text-sm text-muted-foreground">
