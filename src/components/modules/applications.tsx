@@ -1,4 +1,5 @@
 import { extensionPayments, type ExtensionPayment } from './extension-payments'
+import { DeviceStatus } from './device-status'
 import { formatAdminTime } from '@/lib/admin-time'
 import { AdjustBillDueTime } from './adjust-bill-due-time'
 import { defineComponent, onMounted, ref } from 'vue'
@@ -27,7 +28,6 @@ type LoanContext = {
   principalMinor?:number; interestMinor?:number; serviceMinor?:number; auditMinor?:number; netMinor?:number
   applicant?:{payout?:{institution:string;last4:string}}
   payoutNumber?:string
-  authorization?:{method:string;result:string;at:string}
   lockCost?:{usdMinor:number;pkrMinor?:number;rateMicros:number;effectiveAt?:string}
   extensions?:ExtensionPayment[]
 }
@@ -53,7 +53,7 @@ const ApplicationContext=defineComponent({
       if(error.value)return <p role="alert">{error.value} <Button variant="link" onClick={load}>重试</Button></p>
       const data=details.value
       if(!data)return null
-      const payout=data.applicant?.payout, auth=data.authorization, terms=data.terms
+      const payout=data.applicant?.payout, terms=data.terms
       const format=(value?:number)=>{
         if(value===undefined||!terms?.currency)return undefined
         const digits = currencyDigits(terms.currency)
@@ -73,13 +73,11 @@ const ApplicationContext=defineComponent({
           {label:'审计费率',value:rate(terms?.auditBps)},{label:'审计费',value:format(data.auditMinor)},
           {label:'综合借款成本',value:data.interestMinor===undefined?undefined:format(data.interestMinor+(data.serviceMinor??0)+(data.auditMinor??0))},
           {label:'实际到账',value:format(data.netMinor)},{label:'到期应还',value:format(data.principalMinor)}])}
-        {section('锁机信息',[
-          {label:'锁机结果',value:auth?.result==='已授权'?'已锁机':auth?.result},
-          {label:'锁机时间',value:dateText(auth?.at)},
-          ...(data.lockCost ? [{label:'原始费用',value:`USD ${(data.lockCost.usdMinor/100).toFixed(2)}`},
+        {data.lockCost && section('锁机费用',[
+          {label:'原始费用',value:`USD ${(data.lockCost.usdMinor/100).toFixed(2)}`},
           {label:'折算费用',value:data.lockCost.pkrMinor===undefined?'待折算':`Rs ${(data.lockCost.pkrMinor/100).toFixed(2)}`},
           {label:'结算汇率',value:data.lockCost.rateMicros?String(data.lockCost.rateMicros/1_000_000):'待配置'},
-          {label:'汇率生效时间',value:dateText(data.lockCost.effectiveAt)}] : []),
+          {label:'汇率生效时间',value:dateText(data.lockCost.effectiveAt)},
         ])}
         {extensionPayments(data.extensions??[])}
       </>
@@ -163,7 +161,7 @@ const DetailSheet = defineComponent({
               {canOperatePage('/applications')&&<div class="flex flex-wrap gap-2">
                 {(row.status==='待审核'||row.status==='已提交'?[
                   {id:'approve',label:'审核通过'},{id:'reject',label:'审核拒绝'},
-                ]:row.status==='审核通过'?[{id:'issue-contract',label:'生成演练合同'}]:[]).map(action=>
+                ]:[]).map(action=>
                   <ActionDialog key={action.id} title={action.label} requireReason={action.id==='reject'} reasonLabel="拒绝原因" trigger={<Button>{action.label}</Button>}
                     onConfirm={async(reason:string)=>{await apiData(`applications/${row.recordId}/actions`,'POST',{action:action.id,reason});await refreshAfterWrite('applications')}}/>)}
               </div>}
@@ -176,7 +174,8 @@ const DetailSheet = defineComponent({
                   ]}
                 />
               </section>
-              <ApplicationContext key={row.status} id={row.recordId} />
+              <DeviceStatus key={row.recordId} id={row.recordId} />
+              <ApplicationContext key={row.recordId+'-'+row.status} id={row.recordId} />
             </div>
           </SheetContent>
         </Sheet>

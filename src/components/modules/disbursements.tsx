@@ -1,15 +1,29 @@
 import { defineComponent, shallowRef } from 'vue'
+import { ElMessage } from 'element-plus'
 import { RecordPreview } from './record-dialogs'
+import { WivlinkSimulation } from './wivlink-simulation'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { Notice, StatusBadge } from '@/components/admin/shared'
-import { disbursements, runLinkedLoanAction } from '@/lib/page-data'
+import { disbursements, refreshAfterWrite, runLinkedLoanAction } from '@/lib/page-data'
+import { apiData, canOperatePage } from '@/lib/admin-auth'
 import { money } from '@/lib/format'
 
 type D = (typeof disbursements)[number]
 const numberSearchKeys: (keyof D)[] = ['loanId','disbursementCode']
+const payoutStatuses: Record<string, string> = {pending:'等待结果',review:'待核对',succeeded:'放款成功',failed:'放款失败'}
+
+async function runDonepayPayout(applicationId: number | null, query: boolean) {
+  if (!applicationId) throw new Error('找不到关联贷款申请')
+  const path = 'applications/' + applicationId + '/donepay-payout'
+  const order = await apiData<{paymentOrderNo:string;paymentStatus:string;failureReason?:string}>(query ? path + '/status' : path, 'POST', {})
+  const message = `商户单号 ${order.paymentOrderNo} · ${order.failureReason ?? payoutStatuses[order.paymentStatus] ?? order.paymentStatus}`
+  if (order.paymentStatus === 'failed') ElMessage.error(message)
+  else ElMessage.info(message)
+  await refreshAfterWrite('applications','disbursements')
+}
 
 export const DisbursementsModule = defineComponent({
   name: "DisbursementsModule",
@@ -39,8 +53,49 @@ export const DisbursementsModule = defineComponent({
           key: 'actions',
           header: '操作',
           className: 'text-right',
-          render: (r) =>
-            r.status === '待放款' ? (
+          render: (r) => {
+            if ((r.wivlinkPilot || r.donepayFormalPayout) && r.status === '放款成功' && canOperatePage('/disbursements')) return (
+              <ActionDialog
+                trigger={<Button size="sm" class="h-7">重试设备同步</Button>}
+                title="核对并重试设备同步"
+                description="先查询设备状态，再核对最近一次设备操作。不会重新收款或放款。"
+                hideReason
+                onConfirm={async () => {
+                  if (!r.applicationId) throw new Error('找不到关联贷款申请')
+                  await apiData('disbursements/' + r.applicationId + '/wivlink-retry-extension', 'POST', {})
+                  ElMessage.success('设备状态已核对')
+                }}
+              />
+            )
+            if ((r.donepaySandboxPayout || r.donepayFormalPayout) && canOperatePage('/disbursements')) return (
+              <div class="flex justify-end gap-2">
+                {r.donepayFormalPayout && ['待放款','放款失败'].includes(r.status) && <ActionDialog
+ trigger={<Button variant="outline" size="sm" class="h-7">取消放款</Button>}
+ title="取消放款并解除设备管控"
+ description="申请将关闭并记录原因。系统会核对放款结果，已支付或结果未知时无法取消。"
+ requireReason
+ onConfirm={async (reason:string)=>{
+ if(!r.applicationId)throw new Error('找不到申请')
+ await apiData('applications/'+r.applicationId+'/actions','POST',{action:'cancel-payout',reason})
+ await refreshAfterWrite('applications','disbursements')
+ ElMessage.success('放款已取消，已安排解除设备管控')
+ }}/>}
+ {['待放款','放款失败'].includes(r.status) && <ActionDialog
+                  trigger={<Button size="sm" class="h-7">{r.donepayFormalPayout?'DONEPAY 正式放款':'DONEPAY 沙箱放款'}</Button>}
+                  title={r.donepayFormalPayout?'确认提交 DONEPAY 正式代付':'确认提交 DONEPAY 沙箱代付'}
+                  description={r.donepayFormalPayout?'本次操作将向申请绑定的收款钱包发起真实转账，请确认订单和金额。':'将向配置指定的沙箱钱包提交本笔代付。提交后可用商户单号查询结果。'}
+                  hideReason
+                  onConfirm={() => runDonepayPayout(r.applicationId,false)}
+                />}
+                <ActionDialog
+                  trigger={<Button variant="link" size="sm" class="h-7">查询代付结果</Button>}
+                  title="查询 DONEPAY 代付"
+                  hideReason
+                  onConfirm={() => runDonepayPayout(r.applicationId,true)}
+                />
+              </div>
+            )
+            return r.status === '待放款' ? (
               <ActionDialog
                 trigger={
                   <Button size="sm" class="h-7">
@@ -67,7 +122,8 @@ export const DisbursementsModule = defineComponent({
               </div>
             ) : (
               <span class="text-xs text-muted-foreground">—</span>
-            ),
+            )
+          },
         },
       ]
 
@@ -80,14 +136,16 @@ export const DisbursementsModule = defineComponent({
             <TabsTrigger value="pending">放款申请（{pending.length}）</TabsTrigger>
             <TabsTrigger value="records">放款记录</TabsTrigger>
             <TabsTrigger value="failed">放款失败处理（{failed.length}）</TabsTrigger>
+            {import.meta.env.DEV && canOperatePage('/disbursements') && <TabsTrigger value="wivlink">Wivlink 模拟</TabsTrigger>}
           </TabsList>
+          {import.meta.env.DEV && canOperatePage('/disbursements') && <TabsContent value="wivlink"><WivlinkSimulation /></TabsContent>}
           <TabsContent value="pending" class="flex flex-col gap-3">
-            <Notice>放款前置条件：合同已签署、谷歌账户授权已完成。实际到账金额 = 借款本金 − 利息 − 服务费 − 审计费。</Notice>
+            <Notice>放款前置条件：合同已签署、正式订单须确认设备已激活。实际到账金额 = 借款本金 − 利息 − 服务费 − 审计费。</Notice>
             <DataTable userSearchResource="disbursements" columns={withActions} data={pending} rowKey="id" exportName="放款申请" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 放款编号" />
           </TabsContent>
           <TabsContent value="records">
             <DataTable userSearchResource="disbursements"
-              columns={base}
+              columns={rows.some(r => r.wivlinkPilot || r.donepayFormalPayout) ? withActions : base}
               data={rows}
               rowKey="id"
               exportName="放款记录"

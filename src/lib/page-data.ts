@@ -11,6 +11,9 @@ interface Row {
   title: string
   status: string
   canAdjustDueTime?: boolean
+  wivlinkPilot?: boolean
+  donepaySandboxPayout?: boolean
+  donepayFormalPayout?: boolean
   userId: number | null
   userPhone?: string
   parentId: number | null
@@ -41,7 +44,7 @@ export const verifications = shallowReactive<(Omit<Fixture['verifications'][numb
   status: string; state: string; reason: string; reviewedAt: string
   photoKinds: Array<'front' | 'back' | 'selfie'>
 })[]>([]), contracts = empty<'contracts'>(), contractTemplates = empty<'contractTemplates'>()
-export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null;disbursementCode:string})[]>([])
+export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{applicationId:number|null;disbursementCode:string;wivlinkPilot?:boolean;donepaySandboxPayout?:boolean;donepayFormalPayout?:boolean})[]>([])
 export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null;repaymentCode:string;repaymentType:string;transactionType:string})[]>([])
 export const bills = empty<'bills'>()
 export const overdueLoans = shallowReactive<(Fixture['overdueLoans'][number]&{id:string})[]>([]), transactions = empty<'transactions'>(), reconAnomalies = empty<'reconAnomalies'>()
@@ -211,8 +214,8 @@ function adapt(key:string, rows:Row[]) {
     case 'contract-templates':mapRows(contractTemplates,rows,r=>({id:String(r.id),products:text(r.data.products),version:text(r.data.version),
       review:text(r.data.review),status:active(r)?'已启用':status(r.status)}));break
     case 'disbursements':mapRows(disbursements,rows,r=>({loanId:applicationCode(r),disbursementCode:r.pendingApplication?'—':r.code||'—',amount:principal(r),fees:principal(r)-major(r.data.netMinor),
-      applicationId:r.parentId,actual:r.status==='queued'?major(r.data.netMinor):r.status==='succeeded'?major(r.amountMinor):0,account:text(r.data.account),appliedAt:date(r.createdAt),
-      status:r.status==='succeeded'?'放款成功':r.status==='failed'?'放款失败':r.status==='queued'?'待放款':status(r.status),channel:text(r.data.channel,'模拟渠道')}));break
+      applicationId:r.parentId,wivlinkPilot:r.wivlinkPilot,donepaySandboxPayout:r.donepaySandboxPayout,donepayFormalPayout:r.donepayFormalPayout,actual:r.status==='queued'?major(r.data.netMinor):r.status==='succeeded'?major(r.amountMinor):0,account:text(r.data.account),appliedAt:date(r.createdAt),
+      status:r.status==='succeeded'?'放款成功':r.status==='failed'?'放款失败':r.status==='queued'?'待放款':status(r.status),channel:text(r.data.channel,r.donepaySandboxPayout?'DONEPAY 沙箱':r.donepayFormalPayout?'DONEPAY 正式':'模拟渠道')}));break
     case 'repayments':mapRows(repayments,rows,r=>{
       const completed=r.status==='succeeded'
       const extension=r.extensionPayment===true
