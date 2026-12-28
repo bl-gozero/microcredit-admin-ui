@@ -32,6 +32,7 @@ interface UserRow {
   status: string; verificationStatus: string; loanStatus: string; createdAt: string
   creditDevice?: string; initialCreditMinor?: number | null; creditIncreaseMinor?: number; unattributedCreditMinor?: number
   lastLoginAt: string | null; lastLoginIp: string; lastLoginDevice: string
+  registrationChannel?: string
 }
 type Fixture = typeof Shapes
 type Keys = {
@@ -131,7 +132,8 @@ function user(row: UserRow) {
     id:String(row.id), name:row.realName || '—', phone:row.phone || '—',
     registeredAt:date(row.createdAt),lastLoginAt:date(row.lastLoginAt),country:row.country||'—',region:row.region||'',
     certStatus:({rejected:'认证失败',reviewing:'人工复核',resubmit_required:'待重新提交'} as Record<string,string>)[row.verificationStatus]??status(row.verificationStatus),
-    loanStatus:status(row.loanStatus),accountStatus:row.status==='closed'?'已注销':status(row.status),device:row.lastLoginDevice||'—',ip:row.lastLoginIp||'—',channel:'—' }
+    loanStatus:status(row.loanStatus),accountStatus:row.status==='closed'?'已注销':status(row.status),device:row.lastLoginDevice||'—',ip:row.lastLoginIp||'—',
+    channel: row.registrationChannel === '' ? '待确认' : row.registrationChannel ?? '—' }
 }
 const asText = (value:unknown) => value == null ? '—' : typeof value === 'string' ? value : JSON.stringify(value)
 const raw = new Map<string,Row[]>()
