@@ -68,7 +68,7 @@ export const RoleDialog = defineComponent({
           {!props.role&&<Label>角色名称<Input value={name.value} maxlength={80} disabled={saving.value} onValueChange={(v:string)=>{name.value=v}}/></Label>}
           {loaded.value&&navGroups.map(group=><fieldset key={group.label} class="grid gap-2 rounded-md border p-3">
             <legend class="px-1 font-medium">{group.label}</legend>
-            {group.items.map(item=><div key={item.href} class="grid grid-cols-[1fr_5rem_5rem] items-center gap-2 text-sm">
+            {group.items.flatMap(i=>i.href==="/settings"?[i,{...i,href:"/payment-settings",title:"支付配置"}]:[i]).map(item=><div key={item.href} class="grid grid-cols-[1fr_5rem_5rem] items-center gap-2 text-sm">
               <span>{item.title}</span>
               <label class="flex items-center gap-1"><input type="checkbox" checked={grants.value[item.href]?.read??false}
                 aria-label={item.title+' 可见'} disabled={!editable()||saving.value}

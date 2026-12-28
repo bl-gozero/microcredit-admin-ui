@@ -1,4 +1,5 @@
-import { canOperatePage } from '@/lib/admin-auth'
+import PaymentSettings from './payment-settings'
+import { canAccessPage, canOperatePage } from '@/lib/admin-auth'
 import { adminTimeZone, reportTimeZone, setAdminTimeZone, zoneOptions } from '@/lib/admin-time'
 import { defineComponent, onMounted, reactive, ref, shallowRef } from 'vue'
 import { ElMessage, ElOption, ElSelect, ElTimePicker } from 'element-plus'
@@ -12,13 +13,12 @@ import { DataTable, type Column } from '@/components/admin/data-table'
 import { StatusBadge } from '@/components/admin/shared'
 import { ActionDialog } from '@/components/admin/action-dialog'
 import { RecordPreview } from './record-dialogs'
-import { confirmChange, countryConfigs, paymentChannels, recordData, refreshAfterWrite, saveSystemConfig, systemSettings } from '@/lib/page-data'
+import { confirmChange, countryConfigs, recordData, refreshAfterWrite, saveSystemConfig, systemSettings } from '@/lib/page-data'
 
 import { apiData } from '@/lib/admin-auth'
 
 type CC = (typeof countryConfigs)[number]
-type PC = (typeof paymentChannels)[number]
-type ConfigResource = 'regions' | 'payment-channels'
+type ConfigResource = 'regions'
 
 type CreditRules = {
   standardMinor: number; reducedMinor: number; assessmentMultiplierBps: number;
@@ -38,12 +38,13 @@ const creditFields = [
 const LockCostCard = defineComponent({
   setup() {
     const path='settings/lock-cost'
-    const amount=ref(''), rate=ref(''), ready=ref(false), saving=ref(false), error=ref('')
-    type Cost = {usdMinor:number;rateMicros:number}
+    const amount=ref(''), extension=ref(''), rate=ref(''), ready=ref(false), saving=ref(false), error=ref('')
+    type Cost = {usdMinor:number;extensionUsdMinor:number;rateMicros:number}
     async function load() {
       try {
         const result=await apiData<Cost>(path)
         amount.value=String(result.usdMinor/100)
+        extension.value=String((result.extensionUsdMinor??400)/100)
         rate.value=result.rateMicros ? String(result.rateMicros/1_000_000) : ''
         ready.value=true
       } catch (e) {
@@ -53,13 +54,13 @@ const LockCostCard = defineComponent({
     onMounted(load)
     async function save() {
       error.value=''
-      if (!/^\d+(?:\.\d{1,2})?$/.test(amount.value) || (rate.value && !/^\d+(?:\.\d{1,6})?$/.test(rate.value))) {
+      if (!/^\d+(?:\.\d{1,2})?$/.test(amount.value) || !/^\d+(?:\.\d{1,2})?$/.test(extension.value) || (rate.value && !/^\d+(?:\.\d{1,6})?$/.test(rate.value))) {
         error.value='请输入有效的费用和汇率'
         return
       }
       saving.value=true
       try {
-        await apiData(path,'PUT',{usdMinor:Math.round(Number(amount.value)*100),rateMicros:Math.round(Number(rate.value)*1_000_000)})
+        await apiData(path,'PUT',{usdMinor:Math.round(Number(amount.value)*100),extensionUsdMinor:Math.round(Number(extension.value)*100),rateMicros:Math.round(Number(rate.value)*1_000_000)})
         ElMessage.success('锁机费用已保存')
       } catch (e) {
         error.value=e instanceof Error?e.message:'保存失败'
@@ -68,9 +69,10 @@ const LockCostCard = defineComponent({
       }
     }
     return ()=><Card>
-      <CardHeader><CardTitle>Google 授权锁机费用</CardTitle><CardDescription>授权成功时记录平台成本。汇率留空时，PKR 金额标为待折算。</CardDescription></CardHeader>
-      <CardContent class="grid gap-4 sm:grid-cols-2">
-        <label class="grid gap-2">费用（USD）<input class="rounded-md border bg-background px-3 py-2" inputmode="decimal" value={amount.value} disabled={!ready.value||saving.value||!canOperatePage()} onInput={(e:Event)=>{amount.value=(e.target as HTMLInputElement).value}} /></label>
+      <CardHeader><CardTitle>Google 授权锁机费用</CardTitle><CardDescription>授权和每次展期成功时分别记录平台成本，共用结算汇率。汇率留空时，PKR 金额标为待折算。</CardDescription></CardHeader>
+      <CardContent class="grid gap-4 sm:grid-cols-3">
+        <label class="grid gap-2">授权费用（USD）<input class="rounded-md border bg-background px-3 py-2" inputmode="decimal" value={amount.value} disabled={!ready.value||saving.value||!canOperatePage()} onInput={(e:Event)=>{amount.value=(e.target as HTMLInputElement).value}} /></label>
+        <label class="grid gap-2">展期费用（USD）<input class="rounded-md border bg-background px-3 py-2" inputmode="decimal" value={extension.value} disabled={!ready.value||saving.value||!canOperatePage()} onInput={(e:Event)=>{extension.value=(e.target as HTMLInputElement).value}} /></label>
         <label class="grid gap-2">结算汇率（1 USD 对应 PKR）<input class="rounded-md border bg-background px-3 py-2" inputmode="decimal" value={rate.value} disabled={!ready.value||saving.value||!canOperatePage()} onInput={(e:Event)=>{rate.value=(e.target as HTMLInputElement).value}} /></label>
         {error.value&&<p role="alert" class="text-sm text-destructive">{error.value}</p>}
       </CardContent>
@@ -207,13 +209,12 @@ const CreditRulesCard = defineComponent({
 
 const configFields = {
   regions: [['lang', '语言'], ['currency', '币种'], ['dateFormat', '日期格式'], ['tz', '时区']],
-  'payment-channels': [['type', '类型'], ['scope', '适用业务'], ['fee', '渠道费率']],
 } as const
-const configLabel = { regions: '地区', 'payment-channels': '支付渠道' }
+const configLabel = { regions: '地区' }
 const statusFilter = [{ key: 'enabled', label: '状态', options: [{ value: 'true', label: '已启用' }, { value: 'false', label: '已停用' }] }]
 
 const ConfigEditor = defineComponent({
-  props: { resource: { type: String as () => ConfigResource, required: true }, row: Object as () => CC | PC },
+  props: { resource: { type: String as () => ConfigResource, required: true }, row: Object as () => CC },
   setup(props) {
     const form = reactive<Record<string, string>>({})
     function reset() {
@@ -258,13 +259,13 @@ const ConfigEditor = defineComponent({
   },
 })
 
-function configPath(resource: ConfigResource, row: CC | PC) {
+function configPath(resource: ConfigResource, row: CC) {
   const record = recordData(resource, row.code)
   if (!record) throw new Error('配置不存在，请刷新列表')
   return `${resource}/${record.id}`
 }
 
-function configStatus(resource: ConfigResource, row: CC | PC) {
+function configStatus(resource: ConfigResource, row: CC) {
   const action = row.enabled ? '停用' : '启用'
   if (!canOperatePage()) return <Switch checked={row.enabled} disabled aria-label={`配置状态 ${row.name}`} />
   return <ActionDialog
@@ -277,7 +278,7 @@ function configStatus(resource: ConfigResource, row: CC | PC) {
   />
 }
 
-function configActions(resource: ConfigResource, row: CC | PC) {
+function configActions(resource: ConfigResource, row: CC) {
   const data = recordData(resource, row.code)?.data
   const details = [
     `名称  ${row.name}`,
@@ -446,11 +447,9 @@ export const SettingsModule = defineComponent({
       } finally {saving.value=false}
     }
     const countriesState = shallowRef(countryConfigs)
-    const channelsState = shallowRef(paymentChannels)
 
     return () => {
       const countries = countriesState.value
-      const channels = channelsState.value
       const {start,end} = hours()
       const legacyHours = savedHours().legacy
 
@@ -470,28 +469,15 @@ export const SettingsModule = defineComponent({
         { key: 'actions', header: '操作', className: 'text-right', render: r => configActions('regions', r) },
       ]
 
-      const channelCols: Column<PC>[] = [
-        { key: 'name', header: '支付渠道', render: (r) => <span class="font-medium">{r.name}</span> },
-        { key: 'type', header: '类型' },
-        { key: 'scope', header: '适用业务' },
-        { key: 'fee', header: '渠道费率' },
-        { key: 'status', header: '状态', render: (r) => <StatusBadge status={r.enabled ? '已启用' : '已停用'} /> },
-        {
-          key: 'enabled',
-          header: '启用',
-          render: (r) => configStatus('payment-channels', r),
-        },
-        { key: 'actions', header: '操作', className: 'text-right', render: r => configActions('payment-channels', r) },
-      ]
 
       return (
-        <Tabs defaultValue="basic">
+        <Tabs defaultValue={canAccessPage("/settings")?"basic":"payment"}>
           <TabsList>
-            <TabsTrigger value="basic">基础配置</TabsTrigger>
-            <TabsTrigger value="region">地区配置</TabsTrigger>
-            <TabsTrigger value="payment">支付配置</TabsTrigger>
+            {canAccessPage("/settings")&&<TabsTrigger value="basic">基础配置</TabsTrigger>}
+            {canAccessPage("/settings")&&<TabsTrigger value="region">地区配置</TabsTrigger>}
+            {canAccessPage("/payment-settings")&&<TabsTrigger value="payment">支付配置</TabsTrigger>}
           </TabsList>
-          <TabsContent value="basic" class="flex max-w-3xl flex-col gap-4">
+          {canAccessPage("/settings")&&<TabsContent value="basic" class="flex max-w-3xl flex-col gap-4">
             <Card>
               <CardHeader>
                 <CardTitle class="text-sm">平台基础信息</CardTitle>
@@ -538,15 +524,12 @@ export const SettingsModule = defineComponent({
             <CreditRulesCard />
             <UserAppModeCard />
             <AdminTimeZoneCard />
-          </TabsContent>
-          <TabsContent value="region">
+          </TabsContent>}
+          {canAccessPage("/settings")&&<TabsContent value="region">
             <DataTable columns={countryCols} data={countries} rowKey="code" searchKeys={['name','code','currency']} filters={statusFilter}
               toolbar={canOperatePage() ? <ConfigEditor resource="regions" /> : undefined} />
-          </TabsContent>
-          <TabsContent value="payment">
-            <DataTable columns={channelCols} data={channels} rowKey="id" searchKeys={['name','code','type','scope']} filters={statusFilter}
-              toolbar={canOperatePage() ? <ConfigEditor resource="payment-channels" /> : undefined} />
-          </TabsContent>
+          </TabsContent>}
+          {canAccessPage("/payment-settings")&&<TabsContent value="payment"><PaymentSettings/></TabsContent>}
         </Tabs>
       )
     }
