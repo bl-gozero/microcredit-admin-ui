@@ -1,4 +1,6 @@
 import { extensionPayments, type ExtensionPayment } from './extension-payments'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ElMessage } from 'element-plus'
 import { DeviceStatus } from './device-status'
 import { formatAdminTime } from '@/lib/admin-time'
 import { AdjustBillDueTime } from './adjust-bill-due-time'
@@ -96,19 +98,22 @@ function stepIndex(status: string) {
   return 0
 }
 
-type Review = {status:string;reviewer:string;reason:string;reviewedAt:string}
+type Review = {riskScore?:number|null;status:string;reviewer:string;reason:string;reviewedAt:string}
 
 const ApplicationReview = defineComponent({
-  props:{id:{type:Number,required:true}},
+  props:{id:{type:Number,required:true},status:{type:String,required:true}},
   setup(props){
-    const review=ref<Review|null>(null)
+    const review=ref<Review|null>(null),canRetryRisk=ref(false),initialPending=ref(false)
     const error=ref('')
     const loading=ref(false)
     async function load(){
       error.value=''
       loading.value=true
       try {
-        review.value=(await apiData<{review:Review|null}>(`applications/${props.id}/review`)).review
+        const result=await apiData<{review:Review|null;initialPending?:boolean;canRetryRisk?:boolean}>(`applications/${props.id}/review`)
+        review.value=result.review
+        canRetryRisk.value=!!result.canRetryRisk
+        initialPending.value=!!result.initialPending
       } catch(e) {
         error.value=e instanceof Error?e.message:'无法加载审核记录'
       } finally {loading.value=false}
@@ -116,16 +121,79 @@ const ApplicationReview = defineComponent({
     onMounted(load)
     return ()=><section class="flex flex-col gap-2">
       <h3 class="text-sm font-semibold">审核记录</h3>
+      {canRetryRisk.value && !loading.value && <div>风控接口异常，申请仍在审核中。{canOperatePage('/applications')&&<ActionDialog title="重新风控" trigger={<Button>重新风控</Button>} onConfirm={async()=>{await apiData(`applications/${props.id}/actions`,'POST',{action:'retry-risk'});canRetryRisk.value=false;await refreshAfterWrite('applications');await load()}}/>}</div>}
       {loading.value?<p role="status" class="text-sm text-muted-foreground">正在加载审核记录</p>
         :error.value?<div role="alert" class="text-sm">{error.value} <Button variant="link" onClick={load}>重试</Button></div>
         :review.value?<InfoGrid items={[
           {label:'审核结论',value:<StatusBadge status={review.value.status==='approved'?'审核通过':'审核未通过'}/>},
+          {label:'模型分',value:review.value.riskScore ?? '—'},
           {label:'审核人',value:review.value.reviewer||'—'},
           {label:'审核时间',value:formatAdminTime(review.value.reviewedAt)},
           {label:'审核原因',value:<span class="whitespace-pre-wrap">{review.value.reason||'—'}</span>},
-        ]}/>:<p class="text-sm text-muted-foreground">暂无审核记录</p>}
+        ]}/>:<p class="text-sm text-muted-foreground">{initialPending.value?'正在进行首次风控':canRetryRisk.value?'可重新风控或人工审核':'暂无审核记录'} <Button variant="link" onClick={async()=>{await load();await refreshAfterWrite('applications')}}>刷新审核状态</Button></p>}
+      {!initialPending.value&&!loading.value&&!error.value&&!review.value&&canOperatePage('/applications')&&<div class="flex flex-wrap gap-2">
+                {(props.status==='待审核'||props.status==='已提交'?[
+                  {id:'approve',label:'审核通过'},{id:'reject',label:'审核拒绝'},
+                ]:[]).map(action=>
+                  <ActionDialog key={action.id} title={action.label} requireReason={action.id==='reject'} reasonLabel="拒绝原因" trigger={<Button>{action.label}</Button>}
+                    onConfirm={async(reason:string)=>{await apiData(`applications/${props.id}/actions`,'POST',{action:action.id,reason});await refreshAfterWrite('applications')}}/>)}
+              </div>}
     </section>
   },
+})
+
+const testLabels = { fund:'放款', extend:'展期', settle:'结清' }
+type TestAction = keyof typeof testLabels
+const TestActions = defineComponent({
+  props: { row: {type:Object as () => A, required:true} },
+  setup(props){
+    const selected=ref<TestAction>()
+    const busy=ref(false)
+    const error=ref('')
+    const preview=ref<NonNullable<A['test']>>()
+    async function submit(){
+      const action=selected.value, info=preview.value
+      if(!action||!info||busy.value)return
+      busy.value=true
+      try {
+        const result=await apiData<{warning:string}>('applications/'+props.row.recordId+'/test-action','POST',
+          {action,orderNo:info.orderNo,mode:info.mode,count:info.count,amount:info[action]})
+        selected.value=undefined
+        if(result.warning)ElMessage.warning(result.warning)
+        else ElMessage.success('测试'+testLabels[action]+'成功')
+        await refreshAfterWrite('applications')
+      }catch(e){error.value=e instanceof Error?e.message:'请刷新后核对订单状态'}
+      finally{busy.value=false}
+    }
+    return ()=>{
+      const options=props.row.test
+      if(!options)return null
+      const action=selected.value, info=preview.value
+      const linked=info?.mode==='wivlink'
+      return <>
+        {(Object.keys(testLabels) as TestAction[]).map(k=>options[k]>0 && canOperatePage(k==='fund'?'/disbursements':'/repayments') &&
+          <Button size="sm" variant="outline" onClick={()=>{preview.value={...options};selected.value=k;error.value=''}}>测试{testLabels[k]}</Button>)}
+        {action && info && <Dialog open onOpenChange={(open:boolean)=>{if(!busy.value&&!open)selected.value=undefined}}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>测试{testLabels[action]}</DialogTitle>
+              <DialogDescription>申请 #{props.row.recordId} · 模拟金额 Rs {money(info[action]/100)}{info.orderNo?' · 支付单 '+info.orderNo+'。仅模拟本地入账，请勿在收银台付款。':'，无真实资金划转。'}</DialogDescription>
+            </DialogHeader>
+            <div class="grid gap-3">
+              <label><input type="radio" checked={!linked} disabled={linked}/> 仅{testLabels[action]}</label>
+              <label><input type="radio" checked={linked} disabled={!linked}/> {testLabels[action]} + {action==='settle'?'解除管控':'锁机'}</label>
+              <p class="text-sm text-muted-foreground">{linked?'设备已管控，提交后将真实调用 Wivlink。'+(action==='settle'?'将解除设备管控。':info.minutes?info.minutes+' 分钟后锁机。':'按账单到期时间锁机。'):'未激活设备，仅模拟记账。'}</p>
+              {error.value && <p role="alert" class="text-sm text-destructive">{error.value}</p>}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy.value} onClick={()=>selected.value=undefined}>取消</Button>
+              <Button disabled={busy.value} onClick={submit}>{busy.value?'处理中…':'确认测试'+testLabels[action]}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>}
+      </>
+    }
+  }
 })
 
 const DetailSheet = defineComponent({
@@ -157,14 +225,7 @@ const DetailSheet = defineComponent({
                   ]}
                 />
               </section>
-              <ApplicationReview key={row.status} id={row.recordId} />
-              {canOperatePage('/applications')&&<div class="flex flex-wrap gap-2">
-                {(row.status==='待审核'||row.status==='已提交'?[
-                  {id:'approve',label:'审核通过'},{id:'reject',label:'审核拒绝'},
-                ]:[]).map(action=>
-                  <ActionDialog key={action.id} title={action.label} requireReason={action.id==='reject'} reasonLabel="拒绝原因" trigger={<Button>{action.label}</Button>}
-                    onConfirm={async(reason:string)=>{await apiData(`applications/${row.recordId}/actions`,'POST',{action:action.id,reason});await refreshAfterWrite('applications')}}/>)}
-              </div>}
+              <ApplicationReview status={row.status} key={row.status} id={row.recordId} />
               <section class="flex flex-col gap-2">
                 <h3 class="text-sm font-semibold">设备与额度评估</h3>
                 <InfoGrid
@@ -194,7 +255,7 @@ const columns: Column<A>[] = [
   { key: 'term', header: '期限' },
   { key: 'appliedAt', header: '申请时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.appliedAt}</span> },
   { key: 'status', header: '申请状态', render: (r) => <StatusBadge status={r.status} /> },
-  { key: 'actions', header: '操作', className: 'text-right', render: (r) => <div class="flex flex-wrap items-center justify-end gap-2"><DetailSheet row={r} />{r.canAdjustDueTime ? <AdjustBillDueTime applicationId={r.recordId} onSaved={()=>refreshAfterWrite('applications')} /> : null}</div> },
+  { key: 'actions', header: '操作', className: 'text-right', render: (r) => <div class="flex flex-wrap items-center justify-end gap-2"><DetailSheet row={r} />{r.test && <TestActions row={r} key={r.recordId}/> }{r.canAdjustDueTime ? <AdjustBillDueTime applicationId={r.recordId} onSaved={()=>refreshAfterWrite('applications')} /> : null}</div> },
 ]
 
 export const ApplicationsModule = defineComponent({

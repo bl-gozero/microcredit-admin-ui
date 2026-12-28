@@ -17,7 +17,8 @@ export const adminAccount = shallowRef<AdminAccount | null>(null)
 export type PageGrant = { read: boolean; write: boolean }
 export const pageGrants = shallowRef<Record<string, PageGrant>>({})
 export const pageKey = (path:string) => '/'+(path.split('/')[1]??'')
-export const canViewPage = (path:string) => adminAccount.value?.username==='admin' || pageGrants.value[pageKey(path)]?.read===true
+export const canAccessPage = (path:string) => adminAccount.value?.username==='admin' || pageGrants.value[pageKey(path)]?.read===true
+export const canViewPage=(path:string)=>canAccessPage(path)||(path==='/settings'&&canAccessPage('/payment-settings'))
 export const canOperatePage = (path=window.location.pathname) => adminAccount.value?.username==='admin' || pageGrants.value[pageKey(path)]?.write===true
 let sessionCheck: Promise<boolean> | undefined
 

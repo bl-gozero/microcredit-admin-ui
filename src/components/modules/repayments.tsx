@@ -1,12 +1,9 @@
 import { defineComponent, shallowRef } from 'vue'
-import { RecordPreview } from './record-dialogs'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/admin/data-table'
-import { ActionDialog } from '@/components/admin/action-dialog'
 import { StatusBadge } from '@/components/admin/shared'
-import { repayments, runLinkedLoanAction } from '@/lib/page-data'
+import { repayments } from '@/lib/page-data'
 import { money } from '@/lib/format'
 
 type R = (typeof repayments)[number]
@@ -45,31 +42,6 @@ export const RepaymentsModule = defineComponent({
           : <span class="whitespace-nowrap text-muted-foreground">{r.repaymentType}</span> },
       ]
 
-      const anomalyCols: Column<R>[] = [
-        ...base,
-        {
-          key: 'actions',
-          header: '处理',
-          className: 'text-right',
-          render: (r) => r.transactionType==='展期支付' ? '—' : (
-            <div class="flex justify-end gap-3">
-              <ActionDialog
-                trigger={
-                  <Button variant="link" size="sm" class="h-auto p-0">
-                    人工确认入账
-                  </Button>
-                }
-                title="人工确认入账"
-                description="将通过演练流程确认还款，并更新账单和流水。"
-
-                onConfirm={(reason:string) => runLinkedLoanAction('repayments',r.applicationId,'simulate-repay',reason)}
-              />
-              <RecordPreview label="发起退款" title="退款不可用" value="当前演练流程没有可用的原路退款接口。" />
-            </div>
-          ),
-        },
-      ]
-
       const early = rows.filter((r) => r.early)
       const anomalies = rows.filter((r) => ['还款失败', '待人工核对'].includes(r.status))
 
@@ -98,7 +70,7 @@ export const RepaymentsModule = defineComponent({
             <DataTable userSearchResource="repayments" columns={base} data={early} rowKey="id" exportName="提前还款" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 还款编号 / 渠道交易号" />
           </TabsContent>
           <TabsContent value="anomaly">
-            <DataTable userSearchResource="repayments" columns={anomalyCols} data={anomalies} rowKey="id" exportName="还款异常" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 还款编号 / 渠道交易号" />
+            <DataTable userSearchResource="repayments" columns={base} data={anomalies} rowKey="id" exportName="还款异常" exactSearchKeys={numberSearchKeys} searchPlaceholder="申请编号 / 还款编号 / 渠道交易号" />
           </TabsContent>
         </Tabs>
       )
