@@ -15,12 +15,14 @@ type Row = {
 type Result = { from:string; to:string; days:Row[]; total:Row }
 const headers = ['日期','安装数量','实际短信发送量','注册人数','注册率','渠道流量','自然流量','总流量','放款数量','新客放款率']
 const percent = new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:2})
-const ratio = (count:number,total:number|null)=>total?percent.format(count/total):''
+const ratio = (count:number,total:number|null)=>total?percent.format(count/total):'—'
 
 function cells(row:Row) {
-  const totalTraffic=row.paidTraffic===null||row.organicTraffic===null?'':row.paidTraffic+row.organicTraffic
-  return [row.date,row.installations??'',row.sentSms??'',row.registered,ratio(row.registered,row.installations),
-    row.paidTraffic??'',row.organicTraffic??'',totalTraffic,row.firstLoans,ratio(row.firstLoans,row.registered)]
+  const paidTraffic = row.paidTraffic ?? 0
+  const organicTraffic = row.organicTraffic ?? 0
+  const registrationRate = ratio(row.registered, row.installations)
+  return [row.date,row.installations??0,row.sentSms??'',row.registered,registrationRate,
+    paidTraffic,organicTraffic,paidTraffic + organicTraffic,row.firstLoans,ratio(row.firstLoans,row.registered)]
 }
 
 export default defineComponent({
@@ -55,6 +57,12 @@ export default defineComponent({
       onInput={(event:Event)=>{field.value=(event.target as HTMLInputElement).value}} />
     const row=(r:Row)=><tr key={r.date} class="border-t">{cells(r).map((value,i)=>
       <td key={i} class={i===0?'px-4 py-3':'px-4 py-3 text-right'}>{value}</td>)}</tr>
+    const totalRow = ({ days, total }: Result) => {
+      const sentSms = total.sentSms ?? days.reduce((sum, day) => sum + (day.sentSms ?? 0), 0)
+      const paidTraffic = total.paidTraffic ?? days.reduce((sum, day) => sum + (day.paidTraffic ?? 0), 0)
+      const organicTraffic = total.organicTraffic ?? days.reduce((sum, day) => sum + (day.organicTraffic ?? 0), 0)
+      return row({ ...total, sentSms, paidTraffic, organicTraffic })
+    }
     return ()=><div class="w-full min-w-0 space-y-4">
       <PageHeader title="安装统计" />
       <div class="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -75,8 +83,8 @@ export default defineComponent({
           <table class="whitespace-nowrap text-sm tabular-nums">
             <thead class="bg-muted/50"><tr>{headers.map((label,i)=>
               <th key={label} scope="col" class={i===0?'px-4 py-3 text-left':'px-4 py-3 text-right'}>{label}</th>)}</tr></thead>
-            <tbody>{data.value.days.map(row)}</tbody>
-            <tfoot class="border-t bg-muted/50 font-semibold">{row(data.value.total)}</tfoot>
+            <tbody>{data.value.days.map(day => row({ ...day, sentSms: day.sentSms ?? 0 }))}</tbody>
+            <tfoot class="border-t bg-muted/50 font-semibold">{totalRow(data.value)}</tfoot>
           </table>
         </div>}
       </div>
