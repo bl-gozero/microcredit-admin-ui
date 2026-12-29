@@ -96,6 +96,30 @@ const MessageTemplateEditor = defineComponent({
   },
 })
 
+const messageTypes = shallowRef<{id:number;zh:string}[]>([])
+function removeMessage(id:string, scope:'batch'|'single', userId?:number) {
+  if(!canOperatePage()) return null
+  const label = scope==='batch'?'撤回':'单条删除'
+  const action = scope==='batch'?'撤回':'删除'
+  return <ActionDialog trigger={<Button variant="ghost" size="sm" class="text-destructive">{label}</Button>}
+    title={label} destructive confirmLabel={action}
+    description={scope==='batch'?'本次发送的所有收件人都将看不到该消息。': '仅删除用户 '+userId+' 收到的这条消息。'}
+    onConfirm={async (reason:string)=>{
+      await apiData('messages/'+id+'/archive','POST',{scope,userId,reason})
+      if(await refreshWrittenResources('已'+action+'，列表刷新失败','messages')) ElMessage.success('已'+action)
+    }}/>
+}
+const BroadcastRemoval=defineComponent({
+  props:{messageId:{type:String,required:true}},
+  setup(props){
+    const user=ref('')
+    return ()=><div class="flex items-center gap-2">
+      <input class="rounded border p-2" placeholder="输入要移除的用户 ID" inputmode="numeric" value={user.value}
+        onInput={(event:Event)=>{user.value=(event.target as HTMLInputElement).value.trim()}}/>
+      {/^[1-9]\d*$/.test(user.value)&&Number.isSafeInteger(Number(user.value))&&removeMessage(props.messageId,'single',Number(user.value))}
+    </div>
+  }
+})
 function renderMessageDetails(row: MR) {
   const content = recordData('messages', row.id)?.data.content
   const fields = [
@@ -121,11 +145,12 @@ function renderMessageDetails(row: MR) {
           <h3 class="mb-2 text-sm font-medium">正文</h3>
           <p class="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm">{typeof content === 'string' && content.trim() ? content : '—'}</p>
         </section>
+        {row.userId==='全部用户' && canOperatePage() && <BroadcastRemoval messageId={row.id}/>}
         {row.recipients.length > 0 && <section class="border-t pt-3">
           <h3 class="text-sm font-medium">收件名单</h3>
           <ul class="divide-y">
             {row.recipients.map(recipient => <li key={recipient.id} class="flex flex-wrap justify-between gap-x-3 py-2 text-sm">
-              <span>用户 {recipient.id}</span><span>{recipient.phone}</span>
+              <span>用户 {recipient.id}</span><span>{recipient.phone}</span>{removeMessage(recipient.messageId,'single',Number(recipient.id))}
             </li>)}
           </ul>
         </section>}
@@ -144,7 +169,7 @@ const recordCols: Column<MR>[] = [
   { key: 'sentAt', header: '发送时间', render: (r) => <span class="tabular-nums text-muted-foreground">{r.sentAt}</span> },
   { key: 'status', header: '发送状态', render: (r) => <StatusBadge status={r.status} /> },
   { key: 'reason', header: '失败原因', render: (r) => <span class="text-muted-foreground">{r.reason}</span> },
-  { key: 'actions', header: '操作', render: renderMessageDetails },
+  { key: 'actions', header: '操作', render: row => <div class="flex items-center">{renderMessageDetails(row)}{removeMessage(row.id,'batch')}</div> },
 ]
 const recordExportCols: Column<MR>[] = [
   ...recordCols,
@@ -157,7 +182,7 @@ const Composer = defineComponent({
   name: "Composer",
   inheritAttrs: false,
   setup() {
-    const form=reactive({category:'system',scope:'all',title:'',content:''})
+    const form=reactive({category:'1',scope:'all',title:'',content:''})
     const selected=ref<number[]>([])
     const options=shallowRef<MessageRecipient[]>([])
     const searching=ref(false), searchError=ref(''), searched=ref(false)
@@ -195,13 +220,14 @@ const Composer = defineComponent({
     }
 
     async function send(reason:string){
+      if(!messageTypes.value.some(type=>String(type.id)===form.category))throw new Error('请选择有效的消息类型')
       if(!form.title.trim()||!form.content.trim())throw new Error('请填写消息标题和正文')
       const targeted=form.scope==='selected'
       if(targeted && (!selected.value.length || selected.value.length>maxRecipients)){
         throw new Error(`请选择 1–${maxRecipients} 位接收用户`)
       }
       await apiData('messages','POST',{
-        title:form.title.trim(),content:form.content.trim(),category:form.category,audience:targeted?'personal':'system',reason,
+        title:form.title.trim(),content:form.content.trim(),typeId:Number(form.category),audience:targeted?'personal':'system',reason,
         ...(targeted ? {userIds:selected.value} : {}),
       })
       Object.assign(form,{title:'',content:''})
@@ -224,16 +250,15 @@ const Composer = defineComponent({
                 onChange={(event:Event)=>{
                   form.category=(event.target as HTMLSelectElement).value
                 }}>
-                <option value="system">普通</option>
-                <option value="loan">贷／还款</option>
+                {messageTypes.value.map(type=><option key={type.id} value={String(type.id)}>{type.zh}</option>)}
               </select>
             </div>
             <div class="flex flex-col gap-1.5">
               <Label for="msg-target">发送对象</Label>
               <select id="msg-target" class="h-9 rounded-md border bg-background px-3 text-sm" value={form.scope}
                 onChange={(event:Event)=>{form.scope=(event.target as HTMLSelectElement).value;clearRecipients()}}>
-                <option value="all">系统（全部用户）</option>
-                <option value="selected">个人（指定用户）</option>
+                <option value="all">全部用户</option>
+                <option value="selected">指定用户</option>
               </select>
               {targeted && <>
                 <ElSelect id="msg-recipients" aria-label="搜索并选择收件人" modelValue={selected.value} multiple filterable remote clearable
@@ -258,7 +283,7 @@ const Composer = defineComponent({
             <div>
               <ActionDialog
                 trigger={
-                  <Button disabled={targeted && selected.value.length===0}>
+                  <Button disabled={!messageTypes.value.length || (targeted && selected.value.length===0)}>
                     <Send data-icon="inline-start" /> 发送
                   </Button>
                 }
@@ -277,6 +302,7 @@ export const MessagesModule = defineComponent({
   name: "MessagesModule",
   inheritAttrs: false,
   setup() {
+    void apiData<{id:number;zh:string}[]>('messages/types').then(types=>{messageTypes.value=types}).catch(()=>ElMessage.error('消息类型获取失败，请刷新页面'))
     const templatesState = shallowRef(messageTemplates)
 
     return () => {
@@ -352,6 +378,7 @@ export const MessagesModule = defineComponent({
               numericSearchKey="id"
               searchKeys={['id', 'userId']}
               filters={[
+                { key: 'category', label: '消息类型', options: messageTypes.value.map(type=>type.zh) },
                 { key: 'channel', label: '渠道', options: ['站内信', '短信', '推送', '邮件'] },
                 { key: 'status', label: '状态', options: ['发送成功', '发送中', '发送失败'] },
               ]}

@@ -50,8 +50,9 @@ export const disbursements = shallowReactive<(Fixture['disbursements'][number]&{
 export const repayments = shallowReactive<(Fixture['repayments'][number]&{applicationId:number|null;repaymentCode:string;repaymentType:string;transactionType:string})[]>([])
 export const bills = empty<'bills'>()
 export const overdueLoans = shallowReactive<(Fixture['overdueLoans'][number]&{id:string})[]>([]), transactions = empty<'transactions'>(), reconAnomalies = empty<'reconAnomalies'>()
-type MessageRecipient = { id: string; phone: string }
-type MessageRecord = Omit<Fixture['messageRecords'][number], 'status'> & {
+type MessageRecipient = { messageId: string; id: string; phone: string }
+type MessageRecord = Omit<Fixture['messageRecords'][number], 'status' | 'category'> & {
+  category: string
   status: string
   userPhone: string
   audience: string
@@ -251,7 +252,7 @@ function adapt(key:string, rows:Row[]) {
       const batches = new Map<string, MessageRecipient[]>()
       const records: MessageRecord[] = []
       for (const row of rows) {
-        const recipient = row.userId == null ? null : { id: String(row.userId), phone: row.userPhone || '—' }
+        const recipient = row.userId == null ? null : { messageId:String(row.id), id: String(row.userId), phone: row.userPhone || '—' }
         const batchId = recipient && typeof row.data.batchId === 'string' ? row.data.batchId : ''
         let recipients = batchId ? batches.get(batchId) : undefined
         if (recipients && recipient) {
@@ -260,12 +261,12 @@ function adapt(key:string, rows:Row[]) {
         }
         recipients = recipient ? [recipient] : []
         if (batchId) batches.set(batchId, recipients)
-        const broadcast = ['system', 'loan'].includes(String(row.data.category)) && row.userId == null
+        const broadcast = Boolean(row.data.typeId || row.data.category) && row.userId == null
         records.push({
           id: String(row.id), type: row.title, sentAt: date(row.createdAt),
           channel: text(row.data.channel, '—'),
           audience: broadcast ? '系统' : recipient ? '个人' : '—',
-          category: row.data.category === 'system' ? '普通' : row.data.category === 'loan' ? '贷／还款' : '—',
+          category: text(row.data.typeName),
           status: row.status === 'succeeded' ? '发送成功' : row.status === 'failed' ? '发送失败' : status(row.status),
           reason: text(row.data.reason),
           userId: broadcast ? '全部用户' : recipient?.id ?? text(row.data.targets),

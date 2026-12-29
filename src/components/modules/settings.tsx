@@ -35,6 +35,65 @@ const creditFields = [
   ['capMinor','可借额度上限',100],
 ] as const
 
+const RealSMSCard = defineComponent({
+  setup() {
+    const path = 'settings/real-sms'
+    const enabled = ref(false)
+    const ready = ref(false)
+    const busy = ref(false)
+    const error = ref('')
+
+    async function load() {
+      busy.value = true
+      error.value = ''
+      try {
+        const result = await apiData<{ enabled: boolean }>(path)
+        enabled.value = result.enabled
+        ready.value = true
+      } catch (failure) {
+        error.value = failure instanceof Error ? failure.message : '读取真实短信设置失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    async function save() {
+      if (!ready.value || busy.value || !canOperatePage()) return
+      busy.value = true
+      error.value = ''
+      try {
+        const result = await apiData<{ enabled: boolean }>(path, 'PUT', { enabled: enabled.value })
+        enabled.value = result.enabled
+        ElMessage.success('真实短信设置已保存')
+      } catch (failure) {
+        error.value = failure instanceof Error ? failure.message : '保存真实短信设置失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    onMounted(load)
+    return () => <Card>
+      <CardHeader>
+        <CardTitle class="text-sm">真实短信</CardTitle>
+        <CardDescription>开启后，所有模式都可发送真实的验证码和业务通知短信。</CardDescription>
+      </CardHeader>
+      <CardContent class="grid gap-3">
+        <div class="flex items-center justify-between gap-4">
+          <Label for="s-real-sms">发送真实短信</Label>
+          <Switch id="s-real-sms" checked={enabled.value} disabled={!ready.value || busy.value || !canOperatePage()}
+            onCheckedChange={(value: boolean) => { enabled.value = value }} />
+        </div>
+        {error.value && <p role="alert" class="text-sm text-destructive">{error.value}</p>}
+      </CardContent>
+      <CardFooter class="justify-end">
+        {!ready.value && error.value && <Button disabled={busy.value} variant="outline" onClick={load}>重新加载</Button>}
+        {ready.value && canOperatePage() && <Button disabled={busy.value} onClick={save}>保存短信设置</Button>}
+      </CardFooter>
+    </Card>
+  },
+})
+
 const LockCostCard = defineComponent({
   setup() {
     const path='settings/lock-cost'
@@ -519,6 +578,7 @@ export const SettingsModule = defineComponent({
                 <Button disabled={saving.value||!canOperatePage()} onClick={save}>保存配置</Button>
               </CardFooter>
             </Card>
+            <RealSMSCard />
             <FirstLoanRatesCard />
             <LockCostCard />
             <CreditRulesCard />
